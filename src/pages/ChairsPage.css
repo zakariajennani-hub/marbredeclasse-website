@@ -8,7 +8,7 @@
   overflow-x: hidden;
 }
 
-.breadcrumb {
+.chairs-page .breadcrumb {
   max-width: 1400px;
   margin: 115px auto 10px;
   padding: 0 7%;
@@ -20,25 +20,27 @@
   font-weight: 800;
 }
 
-.breadcrumb span {
+.chairs-page .breadcrumb span {
   cursor: pointer;
   transition: 0.2s;
 }
 
-.breadcrumb span:hover {
+.chairs-page .breadcrumb span:hover {
   color: #c8a24a;
 }
 
-.breadcrumb .separator {
+.chairs-page .breadcrumb .separator {
   cursor: default;
   color: #c8a24a;
   font-size: 18px;
 }
 
-.breadcrumb strong {
+.chairs-page .breadcrumb strong {
   color: #111;
   font-weight: 1000;
 }
+
+/* HERO */
 
 .chairs-hero {
   max-width: 1400px;
@@ -47,7 +49,7 @@
 }
 
 .chairs-hero h1 {
-  font-size: clamp(38px, 4.5vw, 64px);
+  font-size: clamp(32px, 4.5vw, 64px);
   margin: 0 0 12px;
   line-height: 1;
   text-transform: uppercase;
@@ -59,6 +61,8 @@
   max-width: 760px;
   font-weight: 800;
 }
+
+/* CONFIGURATION */
 
 .chairs-config {
   max-width: 1400px;
@@ -74,9 +78,15 @@
   min-width: 0;
 }
 
+/* IMAGE PRINCIPALE */
+
 .chair-stage {
   position: relative;
-  background: radial-gradient(circle at center, #fff 0%, #f8f2e9 72%);
+  background: radial-gradient(
+    circle at center,
+    #fff 0%,
+    #f8f2e9 72%
+  );
   border-radius: 38px;
   height: 520px;
   display: flex;
@@ -108,6 +118,8 @@
   z-index: 2;
 }
 
+/* GALERIE */
+
 .gallery-dots {
   display: flex;
   justify-content: center;
@@ -119,6 +131,7 @@
 .gallery-dots button {
   width: 9px;
   height: 9px;
+  padding: 0;
   border: none;
   border-radius: 999px;
   background: #d8d0c2;
@@ -130,6 +143,8 @@
   width: 28px;
   background: #111;
 }
+
+/* CHOIX DES COULEURS */
 
 .image-selector-block {
   margin-top: 24px;
@@ -202,6 +217,29 @@
   margin-top: 6px;
 }
 
+/* COULEURS SUR COMMANDE */
+
+.temporary-color-box {
+  background: #fff;
+  border: 1px solid rgba(200, 162, 74, 0.35);
+  border-radius: 24px;
+  padding: 24px;
+}
+
+.temporary-color-box h3 {
+  color: #111;
+  margin: 0 0 12px;
+}
+
+.temporary-color-box p {
+  color: #6d6458;
+  font-size: 15px;
+  line-height: 1.7;
+  margin: 0;
+}
+
+/* PANNEAU D'ACHAT */
+
 .chair-panel {
   background: #fff;
   border-radius: 38px;
@@ -237,7 +275,15 @@
   color: #fff;
   font-size: 23px;
   cursor: pointer;
+  transition: 0.2s ease;
 }
+
+.quantity-box button:hover {
+  background: #c8a24a;
+  color: #111;
+}
+
+/* PRIX */
 
 .total-card {
   margin-top: 18px;
@@ -258,7 +304,55 @@
   margin: 0;
 }
 
-.main-cta {
+/* COULEUR UNIQUE DISPONIBLE */
+
+.chair-fixed-color {
+  margin-top: 20px;
+  padding: 20px 22px;
+  background: #faf7f1;
+  border: 1px solid rgba(200, 162, 74, 0.35);
+  border-radius: 24px;
+}
+
+.chair-fixed-color > strong {
+  display: block;
+  font-size: 15px;
+  color: #111;
+  font-weight: 900;
+  margin-bottom: 12px;
+}
+
+.chair-fixed-color > div {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 17px;
+  font-weight: 800;
+  color: #111;
+}
+
+.chair-beige-swatch {
+  display: inline-block;
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+  background: #e4d3b8;
+  border: 2px solid #c8a24a;
+  border-radius: 50%;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.08);
+}
+
+.chair-fixed-color p {
+  margin: 12px 0 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #807363;
+  font-weight: 600;
+}
+
+/* BOUTON ACHETER */
+
+.chairs-page .main-cta {
   width: 100%;
   margin-top: 18px;
   border: none;
@@ -269,6 +363,12 @@
   font-size: 18px;
   font-weight: 1000;
   cursor: pointer;
+  transition: 0.25s ease;
+}
+
+.chairs-page .main-cta:hover {
+  background: #b48c35;
+  box-shadow: 0 10px 25px rgba(200, 162, 74, 0.3);
 }
 
 .chair-description {
@@ -278,6 +378,84 @@
   margin: 26px 0 0;
   font-weight: 800;
 }
+
+/* UTILISATIONS DE LA CHAISE */
+
+.chair-usages {
+  margin-top: 38px;
+}
+
+.chair-usages h2 {
+  margin: 0 0 10px;
+  color: #111;
+  font-size: clamp(23px, 2.5vw, 32px);
+  line-height: 1.2;
+  font-weight: 900;
+  letter-spacing: -0.5px;
+}
+
+.chair-usages > p {
+  margin: 0 0 24px;
+  color: #807363;
+  font-size: 15px;
+  line-height: 1.7;
+  font-weight: 600;
+}
+
+.chair-usages-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.chair-usage-card {
+  display: block;
+  min-width: 0;
+  background: #fff;
+  border: 1px solid rgba(200, 162, 74, 0.15);
+  border-radius: 22px;
+  overflow: hidden;
+  text-decoration: none;
+  color: #111;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.06);
+  transition: transform 0.25s ease,
+    box-shadow 0.25s ease;
+}
+
+.chair-usage-card:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 16px 35px rgba(0, 0, 0, 0.12);
+}
+
+.chair-usage-card img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 3 / 2;
+  object-fit: cover;
+}
+
+.chair-usage-card span {
+  display: block;
+  padding: 14px 12px;
+  text-align: center;
+  font-size: 14px;
+  font-weight: 800;
+  line-height: 1.4;
+  color: #111;
+}
+
+/* Dernière image en pleine largeur */
+
+.chair-usage-card:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+
+.chair-usage-card:last-child:nth-child(odd) img {
+  aspect-ratio: 3 / 2;
+}
+
+/* AUTRES MODELES */
 
 .similar-models,
 .reviews-section,
@@ -334,6 +512,8 @@
   margin: 8px 0 22px;
 }
 
+/* AVIS CLIENTS */
+
 .reviews-grid {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
@@ -347,7 +527,7 @@
   box-shadow: 0 18px 45px rgba(0, 0, 0, 0.06);
 }
 
-.stars {
+.chairs-page .stars {
   color: #c8a24a;
   font-size: 22px;
   margin-bottom: 14px;
@@ -359,27 +539,37 @@
   line-height: 1.7;
 }
 
-.chairs-kicker,
-.available,
-.price,
-.single-option,
-.color-row,
-.option-block,
-.fabric-swatches,
-.info-grid,
-.chair-title,
-.chair-thumbs {
+/* ELEMENTS MASQUES */
+
+.chairs-page .chairs-kicker,
+.chairs-page .available,
+.chairs-page .price,
+.chairs-page .single-option,
+.chairs-page .color-row,
+.chairs-page .option-block,
+.chairs-page .fabric-swatches,
+.chairs-page .info-grid,
+.chairs-page .chair-title,
+.chairs-page .chair-thumbs {
   display: none;
 }
+
+/* TABLETTE */
 
 @media (max-width: 1100px) {
   .models-grid {
     grid-template-columns: repeat(2, 1fr);
   }
+
+  .chair-panel {
+    padding: 28px;
+  }
 }
 
+/* MOBILE */
+
 @media (max-width: 950px) {
-  .breadcrumb {
+  .chairs-page .breadcrumb {
     margin: 105px auto 10px;
     padding: 0 6%;
     flex-wrap: wrap;
@@ -390,21 +580,23 @@
   }
 
   .chairs-hero h1 {
-    font-size: 42px;
+    font-size: clamp(30px, 7vw, 42px);
   }
 
   .chairs-config {
     grid-template-columns: 1fr;
     padding: 18px 6% 30px;
+    gap: 24px;
   }
 
-  .chair-panel {
-    position: static;
-    padding: 28px;
+  .chair-preview {
+    display: contents;
   }
 
   .chair-stage {
+    grid-row: 1;
     height: 390px;
+    border-radius: 28px;
   }
 
   .chair-stage img {
@@ -413,7 +605,19 @@
   }
 
   .gallery-dots {
-    margin-top: 14px;
+    grid-row: 2;
+    margin-top: -8px;
+  }
+
+  .chair-panel {
+    grid-row: 3;
+    position: static;
+    padding: 28px;
+    border-radius: 28px;
+  }
+
+  .image-selector-block {
+    margin-top: 0;
   }
 
   .color-image-card {
@@ -425,8 +629,419 @@
     height: 92px;
   }
 
+  .chair-usages {
+    margin-top: 10px;
+  }
+
+  .chair-usages-grid {
+    gap: 12px;
+  }
+
+  .chair-usage-card {
+    border-radius: 16px;
+  }
+
+  .chair-usage-card span {
+    font-size: 12px;
+    padding: 12px 8px;
+  }
+
   .models-grid,
   .reviews-grid {
     grid-template-columns: 1fr;
   }
+
+  .similar-models h2,
+  .reviews-section h2,
+  .chairs-faq h2 {
+    font-size: 28px;
+  }
+}
+
+/* PETITS ECRANS */
+
+@media (max-width: 480px) {
+  .chair-stage {
+    height: 320px;
+  }
+
+  .fabric-badge {
+    left: 16px;
+    top: 16px;
+    padding: 9px 16px;
+    font-size: 13px;
+  }
+
+  .chair-panel {
+    padding: 20px;
+  }
+
+  .quantity-box {
+    padding: 14px;
+  }
+
+  .quantity-box div {
+    gap: 14px;
+  }
+
+  .quantity-box button {
+    width: 38px;
+    height: 38px;
+  }
+
+  .total-card h3 {
+    font-size: 28px;
+  }
+
+  .chair-fixed-color {
+    padding: 16px;
+  }
+
+  .chair-usages h2 {
+    font-size: 24px;
+  }
+
+  .chair-usages > p {
+    font-size: 14px;
+  }
+}
+/* Galerie des usages sur mobile */
+
+@media (max-width: 950px) {
+
+  .chairs-page .chair-preview {
+    display: block;
+    min-width: 0;
+    width: 100%;
+  }
+
+  .chairs-page .chair-usages {
+    display: block !important;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    margin: 24px 0 0;
+    padding: 0;
+    position: static;
+  }
+
+  .chair-usages h2 {
+    font-size: 18px;
+    font-weight: 900;
+    text-transform: uppercase;
+    margin: 0 0 14px;
+  }
+
+  .chair-usages > p {
+    display: none;
+  }
+
+  .chairs-page .chair-usages-grid {
+    display: flex !important;
+    flex-wrap: nowrap;
+    gap: 12px;
+    width: 100%;
+    max-width: 100%;
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding: 4px 0 14px;
+    box-sizing: border-box;
+    scroll-snap-type: x mandatory;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: thin;
+    scrollbar-color: #c8a24a #e5dfd3;
+  }
+
+  .chairs-page .chair-usage-card {
+    display: block;
+    flex: 0 0 calc((100% - 12px) / 2);
+    width: calc((100% - 12px) / 2);
+    min-width: 0;
+    max-width: none;
+    box-sizing: border-box;
+    background: #fff;
+    border-radius: 18px;
+    padding: 7px;
+    overflow: hidden;
+    text-decoration: none;
+    color: #111;
+    scroll-snap-align: start;
+  }
+
+  .chair-usage-card img {
+    display: block;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 3 / 2;
+    object-fit: cover;
+    border-radius: 12px;
+  }
+
+  .chair-usage-card span {
+    display: block;
+    text-align: center;
+    font-size: 12px;
+    font-weight: 900;
+    padding: 10px 0 5px;
+  }
+
+  .chair-usages-grid::-webkit-scrollbar {
+    height: 6px;
+  }
+
+  .chair-usages-grid::-webkit-scrollbar-track {
+    background: #e5dfd3;
+    border-radius: 999px;
+  }
+
+  .chair-usages-grid::-webkit-scrollbar-thumb {
+    background: #c8a24a;
+    border-radius: 999px;
+  }
+
+}
+
+/* =========================================
+   GALERIE PREMIUM DES UTILISATIONS
+========================================= */
+
+.chairs-page .chair-usages-hint {
+  display: none;
+}
+
+.chairs-page .chair-usage-label small {
+  display: inline-block;
+  color: #a58239;
+  font-size: 11px;
+  font-weight: 900;
+  margin-right: 7px;
+}
+
+/* =========================================
+   EXPERIENCE MOBILE
+========================================= */
+
+@media (max-width: 950px) {
+
+  .chairs-page .chairs-config {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 20px;
+  }
+
+  .chairs-page .chair-preview {
+    display: block;
+    grid-row: 1;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .chairs-page .chair-panel {
+    grid-row: 2;
+    margin-top: 0;
+  }
+
+  .chairs-page .gallery-dots {
+    margin-top: 14px;
+    margin-bottom: 20px;
+  }
+
+  .chairs-page .chair-usages {
+    margin: 20px 0 0;
+    padding: 0;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .chairs-page .chair-usages h2 {
+    font-size: 18px;
+    font-weight: 950;
+    line-height: 1.3;
+    text-transform: uppercase;
+    margin: 0 0 10px;
+  }
+
+  /* Indication du défilement */
+
+  .chairs-page .chair-usages-hint {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 12px;
+    font-size: 11px;
+    font-weight: 700;
+    color: #807363;
+  }
+
+  .chairs-page .chair-swipe-indicator {
+    display: inline-flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 7px;
+    color: #9c782d;
+    font-size: 11px;
+    font-weight: 900;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+
+  .chairs-page .chair-swipe-arrow {
+    display: inline-flex;
+    justify-content: center;
+    align-items: center;
+    width: 30px;
+    height: 30px;
+    flex-shrink: 0;
+    border-radius: 50%;
+    background: #c8a24a;
+    color: #fff;
+    font-size: 19px;
+    font-weight: 900;
+    box-shadow: 0 4px 12px rgba(200, 162, 74, 0.3);
+    animation: chairSwipeArrow 1.8s ease-in-out infinite;
+  }
+
+  /* Deux images + aperçu de la troisième */
+
+  .chairs-page .chair-usages-grid {
+    display: flex !important;
+    flex-wrap: nowrap;
+    align-items: stretch;
+    gap: 10px;
+    width: 100%;
+    max-width: 100%;
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding: 5px 0 14px;
+    box-sizing: border-box;
+    scroll-snap-type: x mandatory;
+    scroll-behavior: smooth;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: thin;
+    scrollbar-color: #c8a24a #e5dfd3;
+  }
+
+  .chairs-page .chair-usage-card {
+    display: flex;
+    flex-direction: column;
+    flex: 0 0 41%;
+    width: 41%;
+    min-width: 0;
+    max-width: none;
+    box-sizing: border-box;
+    padding: 6px;
+    background: #fff;
+    border: 1px solid rgba(200, 162, 74, 0.15);
+    border-radius: 17px;
+    overflow: hidden;
+    scroll-snap-align: start;
+    box-shadow: 0 5px 15px rgba(0, 0, 0, 0.04);
+  }
+
+  .chairs-page .chair-usage-card:hover {
+    transform: none;
+  }
+
+  .chairs-page .chair-usage-card img {
+    display: block;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 3 / 2;
+    object-fit: cover;
+    border-radius: 11px;
+  }
+
+  .chairs-page .chair-usage-card .chair-usage-label {
+    display: flex;
+    flex: 1;
+    justify-content: center;
+    align-items: center;
+    gap: 5px;
+    padding: 10px 2px 6px;
+    font-size: 11px;
+    line-height: 1.4;
+    font-weight: 900;
+    text-align: center;
+    color: #111;
+  }
+
+  .chairs-page .chair-usage-label small {
+    color: #b18b3b;
+    font-size: 10px;
+    font-weight: 900;
+    margin: 0;
+  }
+
+  /* Barre de défilement dorée */
+
+  .chairs-page .chair-usages-grid::-webkit-scrollbar {
+    height: 5px;
+  }
+
+  .chairs-page .chair-usages-grid::-webkit-scrollbar-track {
+    background: #e5dfd3;
+    border-radius: 999px;
+  }
+
+  .chairs-page .chair-usages-grid::-webkit-scrollbar-thumb {
+    background: #c8a24a;
+    border-radius: 999px;
+  }
+
+  .chairs-page .chair-usages-grid:focus-visible,
+  .chairs-page .chair-swipe-indicator:focus-visible {
+    outline: 2px solid #c8a24a;
+    outline-offset: 3px;
+  }
+
+}
+
+/* Animation légère de la flèche */
+
+@keyframes chairSwipeArrow {
+  0%, 100% {
+    transform: translateX(0);
+  }
+
+  50% {
+    transform: translateX(3px);
+  }
+}
+
+/* Petits écrans */
+
+@media (max-width: 380px) {
+
+  .chairs-page .chair-usages h2 {
+    font-size: 16px;
+  }
+
+  .chairs-page .chair-usages-hint {
+    font-size: 10px;
+  }
+
+  .chairs-page .chair-usage-card .chair-usage-label {
+    font-size: 10px;
+  }
+
+  .chairs-page .chair-swipe-arrow {
+    width: 26px;
+    height: 26px;
+    font-size: 16px;
+  }
+
+}
+
+/* Accessibilité */
+
+@media (prefers-reduced-motion: reduce) {
+
+  .chairs-page .chair-swipe-arrow {
+    animation: none;
+  }
+
+  .chairs-page .chair-usages-grid {
+    scroll-behavior: auto;
+  }
+
 }

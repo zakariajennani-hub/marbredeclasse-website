@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
+
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import "./ChairsPage.css";
 
@@ -8,32 +9,35 @@ import {
   trackInitiateCheckout,
 } from "../utils/metaPixel";
 
-const chairColors = [
-  { id: 1, name: "Noir" },
-  { id: 2, name: "Blanc" },
-  { id: 3, name: "Blanc cassé" },
-  { id: 4, name: "Crème" },
-  { id: 5, name: "Ivoire" },
-  { id: 6, name: "Beige" },
-  { id: 7, name: "Taupe" },
-  { id: 8, name: "Rose poudré" },
-  { id: 9, name: "Marron" },
-  { id: 10, name: "Camel" },
-  { id: 11, name: "Moutarde" },
-  { id: 12, name: "Vert olive" },
-  { id: 13, name: "Vert foncé" },
-  { id: 14, name: "Bleu gris" },
-  { id: 15, name: "Gris clair" },
-  { id: 16, name: "Gris foncé" },
-  { id: 17, name: "Terracotta" },
-];
-
 const chairModels = [
-  { id: "andromeda", name: "Andromeda", price: 989 },
+  { id: "andromeda", name: "Andromeda", price: 678 },
   { id: "sombrero", name: "Sombrero", price: 1690 },
   { id: "sunflower", name: "Sunflower", price: 850 },
   { id: "black-eye", name: "Black Eye", price: 890 },
   { id: "triangulum", name: "Triangulum", price: 950 },
+];
+
+const chairUsages = [
+  {
+    file: "salle-a-manger.webp",
+    label: "Salle à manger",
+  },
+  {
+    file: "salon.webp",
+    label: "Salon",
+  },
+  {
+    file: "cafe-restaurant.webp",
+    label: "Café & Restaurant",
+  },
+  {
+    file: "bureau.webp",
+    label: "Bureau",
+  },
+  {
+    file: "coiffeuse.webp",
+    label: "Coiffeuse",
+  },
 ];
 
 const reviews = [
@@ -50,10 +54,6 @@ const reviews = [
     text: "الثوب جميل ومريح ويظهر بجودة عالية.",
   },
 ];
-
-function getChairColorImage(chairId, colorId) {
-  return `/images/chairs/${chairId}/${chairId}-${colorId}.png`;
-}
 
 function getChairMainImage(chairId) {
   return `/images/chairs/${chairId}/${chairId}-6.png`;
@@ -72,18 +72,25 @@ export default function ChairsPage() {
   const { chairId } = useParams();
   const navigate = useNavigate();
 
-  const selectedChair =
-    chairModels.find((chair) => chair.id === chairId) || chairModels[0];
+  const usagesRef = useRef(null);
 
-  const hasColorImages = selectedChair.id === "andromeda";
+  const selectedChair =
+    chairModels.find((chair) => chair.id === chairId) ||
+    chairModels[0];
+
+  const isAndromeda = selectedChair.id === "andromeda";
+
   const galleryImages = getGalleryImages(selectedChair.id);
 
-  const [selectedColor, setSelectedColor] = useState(chairColors[5]);
   const [quantity, setQuantity] = useState(1);
+
   const [galleryIndex, setGalleryIndex] = useState(0);
+
   const [mainImage, setMainImage] = useState(
     getChairMainImage(selectedChair.id)
   );
+
+  const [usageAtEnd, setUsageAtEnd] = useState(false);
 
   const total = useMemo(
     () => selectedChair.price * quantity,
@@ -91,9 +98,9 @@ export default function ChairsPage() {
   );
 
   useEffect(() => {
-    setSelectedColor(chairColors[5]);
     setGalleryIndex(0);
     setMainImage(getChairMainImage(selectedChair.id));
+    setUsageAtEnd(false);
 
     trackViewContent({
       productName: `Chaise ${selectedChair.name}`,
@@ -101,23 +108,51 @@ export default function ChairsPage() {
       category: "Chaise",
       value: selectedChair.price,
     });
-  }, [selectedChair.id, selectedChair.name, selectedChair.price]);
-
-  function selectColor(color) {
-    if (!hasColorImages) return;
-
-    setSelectedColor(color);
-    setGalleryIndex(0);
-    setMainImage(getChairColorImage(selectedChair.id, color.id));
-  }
+  }, [
+    selectedChair.id,
+    selectedChair.name,
+    selectedChair.price,
+  ]);
 
   function selectGalleryImage(image, index) {
     setGalleryIndex(index);
     setMainImage(image);
   }
 
-  function selectModel(chair) {
-    navigate(`/chaises/${chair.id}`);
+  function handleUsagesScroll() {
+    const gallery = usagesRef.current;
+
+    if (!gallery) return;
+
+    const atEnd =
+      gallery.scrollLeft + gallery.clientWidth >=
+      gallery.scrollWidth - 5;
+
+    setUsageAtEnd(atEnd);
+  }
+
+  function scrollUsages() {
+    const gallery = usagesRef.current;
+
+    if (!gallery) return;
+
+    const card = gallery.querySelector(".chair-usage-card");
+
+    const scrollAmount = card
+      ? card.getBoundingClientRect().width + 10
+      : gallery.clientWidth / 2;
+
+    if (usageAtEnd) {
+      gallery.scrollTo({
+        left: 0,
+        behavior: "smooth",
+      });
+    } else {
+      gallery.scrollBy({
+        left: scrollAmount,
+        behavior: "smooth",
+      });
+    }
   }
 
   function handleBuy() {
@@ -126,12 +161,14 @@ export default function ChairsPage() {
       category: "Chaise",
       productId: selectedChair.id,
       productName: `Chaise ${selectedChair.name}`,
-      color: hasColorImages ? selectedColor.name : "À confirmer sur WhatsApp",
-      colorId: hasColorImages ? selectedColor.id : null,
+      color: isAndromeda
+        ? "Beige"
+        : "À confirmer sur WhatsApp",
+      colorId: isAndromeda ? 6 : null,
       quantity,
       unitPrice: selectedChair.price,
       total,
-      image: mainImage,
+      image: getChairMainImage(selectedChair.id),
       sourcePage: `/chaises/${selectedChair.id}`,
     };
 
@@ -149,149 +186,358 @@ export default function ChairsPage() {
       source: "Chaise",
     });
 
-    localStorage.setItem("marbre_devis_order", JSON.stringify(order));
+    localStorage.setItem(
+      "marbre_devis_order",
+      JSON.stringify(order)
+    );
+
     navigate("/devis");
   }
 
   return (
     <main className="chairs-page">
+
+      {/* Navigation */}
+
       <nav className="breadcrumb">
-        <span onClick={() => navigate("/")}>Accueil</span>
+        <span onClick={() => navigate("/")}>
+          Accueil
+        </span>
+
         <span className="separator">›</span>
-        <span onClick={() => navigate("/chaises")}>Chaises</span>
+
+        <span onClick={() => navigate("/chaises")}>
+          Chaises
+        </span>
+
         <span className="separator">›</span>
+
         <strong>{selectedChair.name}</strong>
       </nav>
 
+      {/* Titre */}
+
       <section className="chairs-hero">
         <h1>Chaise {selectedChair.name}</h1>
-        <p>
-          Personnalisez votre chaise selon le tissu, la couleur et la quantité.
-        </p>
       </section>
 
-      <section className="chairs-config">
-        <div className="chair-preview">
-          <div className="chair-stage">
-            <img src={mainImage} alt={selectedChair.name} />
+      {/* Configuration du produit */}
 
-            {hasColorImages && (
-              <span className="fabric-badge">{selectedColor.name}</span>
+      <section className="chairs-config">
+
+        <div className="chair-preview">
+
+          {/* Image principale */}
+
+          <div className="chair-stage">
+            <img
+              src={mainImage}
+              alt={`Chaise ${selectedChair.name}`}
+            />
+
+            {isAndromeda && (
+              <span className="fabric-badge">
+                Beige
+              </span>
             )}
           </div>
+
+          {/* Galerie principale */}
 
           <div className="gallery-dots">
             {galleryImages.map((image, index) => (
               <button
                 key={image}
                 type="button"
-                className={galleryIndex === index ? "active" : ""}
-                onClick={() => selectGalleryImage(image, index)}
+                className={
+                  galleryIndex === index ? "active" : ""
+                }
+                onClick={() =>
+                  selectGalleryImage(image, index)
+                }
                 aria-label={`Image ${index + 1}`}
               />
             ))}
           </div>
 
-          {hasColorImages ? (
-            <div className="image-selector-block">
-              <h3>Choisissez votre couleur</h3>
+          {/* Galerie des usages */}
 
-              <div className="color-image-grid">
-                {chairColors.map((color) => (
-                  <button
-                    key={color.id}
-                    type="button"
-                    onClick={() => selectColor(color)}
-                    className={
-                      selectedColor.id === color.id
-                        ? "color-image-card active"
-                        : "color-image-card"
-                    }
-                  >
-                    <img
-                      src={getChairColorImage(selectedChair.id, color.id)}
-                      alt={`${selectedChair.name} ${color.name}`}
-                    />
-                    <span>{color.name}</span>
-                  </button>
-                ))}
+          {isAndromeda && (
+            <section className="chair-usages">
+
+              <h2>Une chaise, plusieurs univers</h2>
+
+              <div className="chair-usages-hint">
+
+                <span>Découvrez les 5 univers</span>
+
+                <button
+                  type="button"
+                  className="chair-swipe-indicator"
+                  onClick={scrollUsages}
+                  aria-label={
+                    usageAtEnd
+                      ? "Revenir au début"
+                      : "Voir les autres univers"
+                  }
+                  style={{
+                    border: "none",
+                    background: "transparent",
+                    padding: 0,
+                    cursor: "pointer",
+                    font: "inherit",
+                    color: "#9c782d",
+                  }}
+                >
+                  {usageAtEnd
+                    ? "Revoir"
+                    : "Faites défiler"}
+
+                  <span className="chair-swipe-arrow">
+                    {usageAtEnd ? "←" : "→"}
+                  </span>
+                </button>
+
               </div>
-            </div>
-          ) : (
-            <div className="image-selector-block">
-              <div className="temporary-color-box">
-                <h3>Couleur du tissu</h3>
-                <p>
-                  Disponible en plusieurs couleurs sur commande.
-                  <br />
-                  Notre équipe confirmera avec vous la couleur souhaitée sur
-                  WhatsApp.
-                </p>
+
+              <div
+                className="chair-usages-grid"
+                ref={usagesRef}
+                onScroll={handleUsagesScroll}
+                tabIndex={0}
+                aria-label="Les cinq univers de la chaise Andromeda"
+              >
+
+                {chairUsages.map(
+                  ({ file, label }, index) => {
+
+                    const image =
+                      `/images/chairs/andromeda/usages/${file}`;
+
+                    return (
+                      <div
+                        key={file}
+                        className="chair-usage-card"
+                      >
+
+                        <img
+                          src={image}
+                          alt={`Chaise Andromeda — ${label}`}
+                          loading="lazy"
+                          decoding="async"
+                        />
+
+                        <span className="chair-usage-label">
+
+                          <small>
+                            {String(index + 1).padStart(
+                              2,
+                              "0"
+                            )}
+                          </small>
+
+                          {label}
+
+                        </span>
+
+                      </div>
+                    );
+                  }
+                )}
+
               </div>
-            </div>
+
+            </section>
           )}
+
         </div>
 
+        {/* Panneau de commande */}
+
         <div className="chair-panel">
+
+          {/* Quantité */}
+
           <div className="quantity-box">
+
             <span>Quantité</span>
 
             <div>
-              <button onClick={() => setQuantity(Math.max(1, quantity - 1))}>
+
+              <button
+                type="button"
+                onClick={() =>
+                  setQuantity((previous) =>
+                    Math.max(1, previous - 1)
+                  )
+                }
+                aria-label="Diminuer la quantité"
+              >
                 -
               </button>
 
               <strong>{quantity}</strong>
 
-              <button onClick={() => setQuantity(quantity + 1)}>+</button>
+              <button
+                type="button"
+                onClick={() =>
+                  setQuantity((previous) => previous + 1)
+                }
+                aria-label="Augmenter la quantité"
+              >
+                +
+              </button>
+
             </div>
+
           </div>
+
+          {/* Prix */}
 
           <div className="total-card">
-            <p>Prix unitaire : {selectedChair.price} DH</p>
-            <h3>Total : {total.toLocaleString("fr-FR")} DH</h3>
+
+            <p>
+              Prix unitaire :{" "}
+              {selectedChair.price.toLocaleString("fr-FR")} DH
+            </p>
+
+            <h3>
+              Total : {total.toLocaleString("fr-FR")} DH
+            </h3>
+
           </div>
 
-          <button className="main-cta" onClick={handleBuy}>
+          {/* Couleur disponible */}
+
+          {isAndromeda ? (
+
+            <div
+              className="chair-color-notice"
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: "12px",
+                background: "#f6f1e8",
+                border: "1px solid #e8dfd0",
+                borderRadius: "18px",
+                padding: "16px",
+                marginTop: "18px",
+              }}
+            >
+
+              <span
+                className="chair-color-dot"
+                style={{
+                  display: "block",
+                  width: "26px",
+                  height: "26px",
+                  minWidth: "26px",
+                  background: "#dfcbb1",
+                  border: "2px solid #fff",
+                  borderRadius: "50%",
+                  boxShadow: "0 0 0 1px #cbb99f",
+                }}
+              />
+
+              <div>
+
+                <strong
+                  style={{
+                    display: "block",
+                    fontSize: "14px",
+                  }}
+                >
+                  Couleur : Beige
+                </strong>
+
+                <span
+                  style={{
+                    display: "block",
+                    fontSize: "12px",
+                    color: "#6d6458",
+                    marginTop: "4px",
+                  }}
+                >
+                  Disponible uniquement en beige.
+                </span>
+
+              </div>
+
+            </div>
+
+          ) : (
+
+            <div className="image-selector-block">
+
+              <div className="temporary-color-box">
+
+                <h3>Couleur du tissu</h3>
+
+                <p>
+                  Disponible en plusieurs couleurs sur commande.
+                  <br />
+                  Notre équipe confirmera avec vous la couleur
+                  souhaitée sur WhatsApp.
+                </p>
+
+              </div>
+
+            </div>
+
+          )}
+
+          {/* Bouton d'achat */}
+
+          <button
+            type="button"
+            className="main-cta"
+            onClick={handleBuy}
+          >
             Acheter
           </button>
 
-          <p className="chair-description">
-            Chaise design en bouclette texturée résistante aux taches avec
-            structure en métal noir.
-          </p>
+          {/* Description */}
+
+          {isAndromeda && (
+            <p className="chair-description">
+              Chaise design en bouclette texturée résistante
+              aux taches avec structure en métal noir.
+            </p>
+          )}
+
         </div>
+
       </section>
 
-      <section className="similar-models">
-        <h2>Autres modèles de chaises</h2>
-
-        <div className="models-grid">
-          {chairModels
-            .filter((chair) => chair.id !== selectedChair.id)
-            .map((chair) => (
-              <button key={chair.id} onClick={() => selectModel(chair)}>
-                <img src={getChairMainImage(chair.id)} alt={chair.name} />
-                <strong>{chair.name}</strong>
-                <span>{chair.price} DH</span>
-              </button>
-            ))}
-        </div>
-      </section>
+      {/* Avis clients */}
 
       <section className="reviews-section">
+
         <h2>Avis clients</h2>
 
         <div className="reviews-grid">
+
           {reviews.map((review) => (
-            <div key={review.name} className="review-card">
+
+            <div
+              key={review.name}
+              className="review-card"
+            >
+
               <div className="stars">★★★★★</div>
+
               <p>{review.text}</p>
+
               <strong>{review.name}</strong>
+
             </div>
+
           ))}
+
         </div>
+
       </section>
+
     </main>
   );
 }
