@@ -53,7 +53,7 @@ test("Order webhook sends the accurate summary followed by approved product medi
     assert.equal(calls[0].type, "text");
     assert.match(calls[0].text.body, /#104/);
     assert.match(calls[0].text.body, /678 DH/);
-    assert.match(calls[0].text.body, /virement instantané/);
+    assert.match(calls[0].text.body, /Virement instantané/);
     assert.equal(calls[1].type, "image");
     assert.match(calls[1].image.link, /andromeda\/gallery\/1\.jpeg/);
   } finally { globalThis.fetch = previous; }
