@@ -108,9 +108,13 @@ const pushDataLayer = (eventName, data = {}) => {
   }
 };
 
-const trackMeta = (eventName, data = {}) => {
+const trackMeta = (eventName, data = {}, eventId = "") => {
   if (!hasFbq()) return;
-  window.fbq("track", eventName, cleanObject(data));
+  if (eventId) {
+    window.fbq("track", eventName, cleanObject(data), { eventID: eventId });
+  } else {
+    window.fbq("track", eventName, cleanObject(data));
+  }
 };
 
 const trackMetaCustom = (eventName, data = {}) => {
@@ -124,13 +128,14 @@ const trackAll = ({
   metaCustomEvent,
   dataLayerData = {},
   metaData = {},
+  metaEventId = "",
 }) => {
   if (dataLayerEvent) {
     pushDataLayer(dataLayerEvent, dataLayerData);
   }
 
   if (metaEvent) {
-    trackMeta(metaEvent, metaData);
+    trackMeta(metaEvent, metaData, metaEventId);
   }
 
   if (metaCustomEvent) {
@@ -219,7 +224,6 @@ export const initAnalytics = () => {
     window.fbq("init", PIXEL_ID);
   }
 
-  trackPageView();
 };
 
 export const trackPageView = () => {
@@ -357,6 +361,7 @@ export const trackLead = ({
   fullName = "",
   firstName = "",
   lastName = "",
+  eventId = "",
 } = {}) => {
   setGoogleEnhancedUserData({
     email,
@@ -390,6 +395,7 @@ export const trackLead = ({
     metaEvent: "Lead",
     dataLayerData,
     metaData,
+    metaEventId: eventId,
   });
 };
 
