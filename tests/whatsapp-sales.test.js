@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 process.env.SUPABASE_URL = process.env.SUPABASE_URL || "https://example.supabase.co";
 process.env.SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || "test-secret";
-const { formatOrderSummary, approvedProductMedia, productPageUrl, requestedSummary, requestedMedia } = await import("../api/_whatsappSales.js");
+const { formatOrderSummary, approvedProductMedia, productPageUrl, requestedSummary, requestedMedia } = await import("../lib/whatsappSales.js");
 const chair = {
   id: 104, product_name: "Chaise Andromeda", total_price: 678,
   city: "الرباط", address: "", order_data: {
