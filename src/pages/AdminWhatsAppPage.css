@@ -46,3 +46,5 @@
 .wa-crm-fields{grid-template-columns:1fr}.wa-thread{height:auto;min-height:620px}.wa-messages{height:340px;min-height:200px;flex:none}
 .wa-team-form{grid-template-columns:1fr}.wa-filters select{width:50%}.wa-client-info small{max-width:190px}
 .wa-header-actions{width:100%}.wa-crm-panel{padding:12px}}
+
+.wa-filter-dates{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px}.wa-filter-dates select{grid-column:span 2;width:100%}.wa-filter-dates input{min-width:0;width:100%;padding:7px;border-radius:8px;border:1px solid #dfd7cc;background:#fff;box-sizing:border-box;font:inherit;font-size:12px}
