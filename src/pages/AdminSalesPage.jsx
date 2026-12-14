@@ -159,6 +159,7 @@ export default function AdminSalesPage(){
         <strong>{m.name}</strong><small>CA du mois</small><b>{money(m.totals.monthly)}</b>
         <small>Depuis le {m.work_start_date||"début du mois"} : {money(m.totals.since_start)}</small>
         <small>Période sélectionnée : {money(m.totals.filtered)}</small>
+        <small>Commandes attribuées sur la période : <strong>{m.assignedInPeriod}</strong></small>
         <div className="sales-goal"><span>Objectif mensuel : {money(m.monthly_target)}</span>{m.progress!==null&&<span>{m.progress}%</span>}</div>
         {m.progress!==null&&<div className="sales-progress"><span style={{width:Math.min(100,m.progress)+"%"}}/></div>}
       </article>)}
