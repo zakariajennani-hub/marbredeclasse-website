@@ -56,15 +56,20 @@ export default async function handler(req, res) {
       // Resolve only the quote belonging to this sender; never reveal an order by ID alone.
       const quote = await resolveQuote(from, text);
       await upsertConversation(from, clientName);
-      const history = await getConversationHistory(from, 20);
+      const history = await getConversationHistory(from, 8);
       const conversation = await getConversation(from);
       await saveMessage(from, "user", text || "[رسالة غير نصية]");
 
       const media = quote ? approvedProductMedia(quote.order_data || {}) : [];
+      const wantsSummary = Boolean(quote && requestedSummary(text));
+      const wantsMedia = Boolean(quote && requestedMedia(text));
+      const languageRequest = /^(?:بالعربية|بالفرنسية|en français|en arabe|réponds? en français|parle[rz]? français|تكلم بالعربية|تكلم بالفرنسية|arabic|french)[\s!؟?.]*$/i.test(text.trim());
       let reply;
-      if (quote && requestedSummary(text)) {
+      if (languageRequest) {
+        reply = "Bien reçu ! Je reste à votre disposition pour toute question sur votre commande ou nos produits.";
+      } else if (wantsSummary) {
         reply = formatOrderSummary(quote);
-      } else if (quote && requestedMedia(text)) {
+      } else if (wantsMedia) {
         const page = productPageUrl(quote.order_data || {});
         if (media.length) {
           reply = `Voici les photos et vidéos réelles disponibles pour votre commande N°${quote.id}.${page ? "\nPage du produit : " + page : ""}`;
@@ -78,8 +83,9 @@ export default async function handler(req, res) {
       } else {
         reply = await getAiReply({
           userMessage: text,
-          history,
-          conversation,
+          // Keep unrelated old marble/stone requests out of a verified furniture order.
+          history: quote ? [] : history,
+          conversation: quote ? null : conversation,
           clientName,
           quote,
         });
@@ -89,7 +95,7 @@ export default async function handler(req, res) {
       await sendWhatsAppMessage(from, reply);
       await saveMessage(from, "assistant", reply);
 
-      if (quote && (requestedSummary(text) || requestedMedia(text))) {
+      if (quote && !languageRequest && (wantsSummary || wantsMedia)) {
         for (const entry of media) {
           try {
             await sendWhatsAppMedia(from, entry);
@@ -98,7 +104,7 @@ export default async function handler(req, res) {
           }
         }
       }
-      await updateConversationFromText(from, text, "");
+      if (!quote && !languageRequest) await updateConversationFromText(from, text, "");
       console.log("WHATSAPP REPLY ACCEPTED BY META");
 
       return res.status(200).json({ ok: true, type: "message" });
@@ -123,7 +129,7 @@ async function getAiReply({ userMessage, history, conversation, clientName, quot
       .join("\n");
 
     const systemPrompt = `
-INSTRUCTION PRIORITAIRE : Réponds exclusivement en français, même lorsque le client utilise l’arabe ou la darija. Présente tous les montants en chiffres occidentaux avec le format 4 358 DH, sans inverser les chiffres. Utilise uniquement les sous-totaux, frais de livraison et totaux calculés à partir des informations de commande vérifiées. Ne recalcule pas librement les montants.
+INSTRUCTION PRIORITAIRE : Réponds exclusivement en français, même lorsque le client utilise l’arabe ou la darija. Présente tous les montants en chiffres occidentaux avec le format 4 358 DH, sans inverser les chiffres. Utilise uniquement les sous-totaux, frais de livraison et totaux calculés à partir des informations de commande vérifiées. Ne recalcule pas librement les montants. Ne réutilise jamais les détails d’une ancienne demande (granite, dimensions, pose) lorsqu’une nouvelle commande vérifiée concerne un autre produit (chaise, table, etc.). Si le client demande seulement une langue, accuse réception sans lui poser de questions sur une ancienne commande. Le message actuel prime sur tout historique incompatible.
 
 أنت مساعد واتساب رسمي لشركة MARBRE DE CLASSE في المغرب.
 
