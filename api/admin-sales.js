@@ -1,6 +1,7 @@
 import { getCrmActor,crmDb as db,STAFF_SLOTS,CRM_STATUS,REJECTION_REASONS,LEAD_SOURCES,normalizePhone,validPhone,validDay,managerOrOwner,cleanText } from "./_crmSecurity.js";
 import { uploadMetaPurchase } from "./update-quote-sale.js";
 import {queueCrmPush} from "../lib/crmPush.js";
+import crypto from "node:crypto";
 const permittedOwner = value=>value===null||value==="manager"||STAFF_SLOTS.includes(value);
 const moneyOk = value=>Number.isFinite(Number(value))&&Number(value)>0&&Number(value)<=100000000;
 const timezoneDay = () => new Intl.DateTimeFormat("en-CA",{timeZone:"Africa/Casablanca",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
@@ -35,7 +36,8 @@ function safeQuote(q) {
     crm_follow_up_date:q.crm_follow_up_date,crm_rejection_reason:q.crm_rejection_reason,crm_rejection_other:q.crm_rejection_other,
     crm_note:q.crm_note,created_at:q.created_at,crm_assigned_at:q.crm_assigned_at,
     sale_amount:q.sale_amount,sale_date:q.sale_date,converted_to_sale:q.converted_to_sale,
-    meta_purchase_sent_at:q.meta_purchase_sent_at,crm_status_updated_at:q.crm_status_updated_at};
+    meta_purchase_sent_at:q.meta_purchase_sent_at,crm_status_updated_at:q.crm_status_updated_at,
+    crm_product_image_path:q.crm_product_image_path||null};
 }
 async function metrics(actor,from,to) {
   const {data:staff,error:sError}=await db.from("whatsapp_staff").select("slot,display_name,work_start_date,monthly_target,active");
@@ -82,7 +84,13 @@ export default async function handler(req,res) {
         if(!q||!managerOrOwner(actor,q.assigned_to))return bad(res,"Commande non autorisée",403);
         const {data:h,error:he}=await db.from("quote_crm_history").select("*").eq("quote_id",q.id).order("created_at",{ascending:false}).limit(40);
         if(he)throw he;
-        return res.status(200).json({success:true,quote:safeQuote(q),history:h||[]});
+        let imageUrl=null;
+        if(q.crm_product_image_path){
+          const {data:img,error:imgError}=await db.storage.from("crm-product-images").createSignedUrl(q.crm_product_image_path,3600);
+          if(imgError)console.error("CRM IMAGE SIGN",imgError);
+          else imageUrl=img?.signedUrl||null;
+        }
+        return res.status(200).json({success:true,quote:safeQuote(q),history:h||[],imageUrl});
       }
       let q=db.from("quote_requests").select("*").order("created_at",{ascending:false}).limit(1000);
       if(actor.role!=="manager")q=q.eq("assigned_to",actor.role);
@@ -95,11 +103,27 @@ export default async function handler(req,res) {
     }
     const {action,id}=req.body||{};
     if(action==="create") {
-      const {name,phone,city,product_name,total_price,source,source_detail,note}=req.body||{};
+      const {name,phone,city,product_name,total_price,source,source_detail,note,image_data:imageData}=req.body||{};
       if(!cleanText(name,150)||!validPhone(phone)||!cleanText(product_name,200))return bad(res,"Nom, téléphone marocain et produit sont obligatoires");
-      if(!LEAD_SOURCES.includes(source)||source==="site")return bad(res,"Sélectionnez une source réelle du contact");
+      if(!LEAD_SOURCES.includes(source))return bad(res,"Sélectionnez la source du contact");
+      if(source==="site" && actor.role!=="manager")return bad(res,"Les nouvelles commandes du site sont enregistrées automatiquement. Choisissez une source réelle.",403);
       const amount=total_price===""||total_price==null?null:Number(total_price);
       if(amount!==null && (!Number.isFinite(amount)||amount<0||amount>100000000))return bad(res,"Montant estimé invalide");
+      let imageBytes=null,imageType=null,imageExt=null;
+      if(imageData){
+        if(typeof imageData!=="string"||imageData.length>3000000)return bad(res,"Image trop volumineuse (maximum 2 Mo après compression)");
+        const match=/^data:(image\\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(imageData);
+        if(!match)return bad(res,"Format d'image invalide");
+        imageType=match[1];
+        imageBytes=Buffer.from(match[2],"base64");
+        if(!imageBytes.length||imageBytes.length>2*1024*1024)return bad(res,"Image maximum 2 Mo");
+        const jpg=imageBytes[0]===0xff&&imageBytes[1]===0xd8&&imageBytes[2]===0xff;
+        const png=imageBytes.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10]));
+        const webp=imageBytes.toString("ascii",0,4)==="RIFF"&&imageBytes.toString("ascii",8,12)==="WEBP";
+        if(!((imageType==="image/jpeg"&&jpg)||(imageType==="image/png"&&png)||(imageType==="image/webp"&&webp)))
+          return bad(res,"Le fichier ne correspond pas au format annoncé");
+        imageExt=imageType==="image/jpeg"?"jpg":imageType==="image/png"?"png":"webp";
+      }
       const now=new Date().toISOString();
       const payload={name:cleanText(name,150),client_name:cleanText(name,150),phone:normalizePhone(phone),
         city:cleanText(city,100)||null,product_name:cleanText(product_name,200),total_price:amount,
@@ -108,7 +132,16 @@ export default async function handler(req,res) {
         assigned_to:actor.role==="manager"?null:actor.role,
         crm_assigned_at:actor.role==="manager"?null:now,crm_assigned_by:actor.role,
         crm_created_by:actor.label||actor.role,marketing_consent:false,status:"new"};
+      let imagePath=null;
+      if(imageBytes){
+        imagePath=`orders/${crypto.randomUUID()}.${imageExt}`;
+        const {error:uploadError}=await db.storage.from("crm-product-images")
+          .upload(imagePath,imageBytes,{contentType:imageType,upsert:false,cacheControl:"3600"});
+        if(uploadError){console.error("CRM IMAGE UPLOAD",uploadError);return bad(res,"Impossible d'enregistrer l'image privée",500);}
+        payload.crm_product_image_path=imagePath;
+      }
       const {data,error}=await db.from("quote_requests").insert(payload).select("id").single();
+      if(error&&imagePath)await db.storage.from("crm-product-images").remove([imagePath]);
       if(error)throw error;
       try {await queueCrmPush("manager",`new:manual:${data.id}:manager`,"📥 Nouveau contact commercial",`Commande N°${data.id} · ${cleanText(name,70)} · source ${source}`,"/admin/sales");}
       catch(pushError){console.error("MANUAL ORDER PUSH",pushError);}
