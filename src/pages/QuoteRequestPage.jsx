@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { trackLead, trackWhatsAppClick } from "../utils/analytics";
+import { setMarketingTrackingConsent, trackLead, trackWhatsAppClick } from "../utils/analytics";
 import { readQuoteOrder } from "../utils/normalizeQuoteOrder";
 import buildWhatsAppMessage from "../utils/buildWhatsAppMessage";
 import "./QuoteRequestPage.css";
@@ -139,6 +139,7 @@ export default function QuoteRequestPage() {
       }));
       localStorage.removeItem("vasqueOrder");
 
+      setMarketingTrackingConsent(marketingConsent);
       if (marketingConsent) {
         trackLead({
           source: order.orderType || "devis",
