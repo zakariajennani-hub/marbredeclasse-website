@@ -26,7 +26,7 @@ async function getActor(req) {
   return {role:staff.slot,id:data.user.id,display_name:staff.display_name};
 }
 function allowed(actor,conv) {
-  return actor.role==="manager" || !conv?.assigned_to || conv.assigned_to===actor.role;
+  return actor.role==="manager" || Boolean(conv?.assigned_to && conv.assigned_to===actor.role);
 }
 
 export default async function handler(req,res) {
@@ -39,7 +39,7 @@ export default async function handler(req,res) {
       const waId=String(req.query?.wa_id||"");
       if(!waId) {
         let q=db.from("whatsapp_conversations").select("wa_id,client_name,city,handling_mode,preferred_language,current_stage,crm_status,assigned_to,follow_up_date,related_quote_id,sale_amount,updated_at,created_at").order("updated_at",{ascending:false}).limit(250);
-        if(actor.role!=="manager")q=q.or(`assigned_to.eq.${actor.role},assigned_to.is.null`);
+        if(actor.role!=="manager")q=q.eq("assigned_to",actor.role);
         const {data,error}=await q;
         if(error)throw error;
         return res.status(200).json({success:true,role:actor.role,conversations:data||[]});
@@ -63,7 +63,7 @@ export default async function handler(req,res) {
         if(fallbackError)throw fallbackError;
         matchingQuotes=(recent||[]).filter(q=>normalize(q.phone)===normalize(waId));
       }
-      const quotes=matchingQuotes.map(({phone,...q})=>q);
+      const quotes=matchingQuotes.filter(q=>actor.role==="manager" || q.assigned_to===actor.role).map(({phone,...q})=>q);
       return res.status(200).json({success:true,conversation,messages:(messages||[]).reverse(),history:history||[],quotes,role:actor.role});
     }
     const {action,wa_id:waId,message}=req.body||{};
@@ -74,7 +74,7 @@ export default async function handler(req,res) {
 
     if(action==="takeover"||action==="resume") {
       const mode=action==="takeover"?"human":"ai";
-      if(action==="takeover" && actor.role!=="manager" && !conversation.assigned_to) {
+      if(false) {
         const {data:claim,error:claimError}=await db.from("whatsapp_conversations")
           .update({assigned_to:actor.role}).eq("wa_id",waId).is("assigned_to",null)
           .select("wa_id").maybeSingle();
@@ -93,7 +93,14 @@ export default async function handler(req,res) {
       if(assigneeValue && !slots.has(assigneeValue))return res.status(400).json({success:false,message:"Responsable invalide"});
       if(actor.role!=="manager" && assigneeValue && assigneeValue!==actor.role)
         return res.status(403).json({success:false,message:"Un commercial ne peut attribuer que son propre poste"});
-      const owner=actor.role==="manager"?assigneeValue:(conversation.assigned_to||actor.role);
+      const owner=actor.role==="manager"?assigneeValue:actor.role;
+      const rejecting=["pas_interesse","annulee","commande_faute"].includes(status);
+      const rejectionReason=req.body.rejection_reason||null;
+      const rejectionOther=String(req.body.rejection_other||"").trim().slice(0,250);
+      if(rejecting && !["prix","livraison","couleur","personnalisation","autre"].includes(rejectionReason))
+        return res.status(400).json({success:false,message:"Sélectionnez le motif de refus"});
+      if(rejecting && rejectionReason==="autre" && !rejectionOther)
+        return res.status(400).json({success:false,message:"Précisez le motif de refus"});
       if(status==="reportee" && !isoDate(followUpDate))
         return res.status(400).json({success:false,message:"Choisissez la date complète du report"});
       if(status==="reportee" && followUpDate<new Date().toISOString().slice(0,10))
@@ -118,7 +125,11 @@ export default async function handler(req,res) {
       }
       const payload={
         crm_status:status,assigned_to:owner,
+        crm_rejection_reason:rejecting?rejectionReason:null,
+        crm_rejection_other:rejecting&&rejectionReason==="autre"?rejectionOther:null,
+        crm_sold_at:status==="vendue"?(conversation.crm_sold_at||new Date().toISOString()):conversation.crm_sold_at,
         follow_up_date:status==="reportee"?followUpDate:null,
+        crm_assigned_at:owner && owner!==conversation.assigned_to?new Date().toISOString():conversation.crm_assigned_at,
         crm_note:typeof note==="string"?note.slice(0,2500):null,
         related_quote_id:status==="vendue"?(matchedQuote?.id||null):(conversation.related_quote_id||null),
         sale_amount:status==="vendue"?amount:(conversation.sale_amount||null),
@@ -134,6 +145,8 @@ export default async function handler(req,res) {
       if(historyError)console.error("CRM AUDIT FAILED",historyError);
       let meta=status==="vendue"&&!matchedQuote?"sans_devis":"non_applicable",metaWarning=null;
       if(matchedQuote) {
+        if(actor.role!=="manager" && matchedQuote.assigned_to!==actor.role)
+          return res.status(403).json({success:false,message:"Commande non attribuée à votre compte"});
         // Only Vendue counts as a purchase. Match to an actual, phone-verified quote.
         const {error:quoteError}=await db.from("quote_requests").update({
           status:"sold",converted_to_sale:true,sale_amount:amount,
