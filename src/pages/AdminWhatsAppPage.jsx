@@ -108,7 +108,7 @@ export default function AdminWhatsAppPage() {
     return()=>clearInterval(timer);
   },[selected,isLoggedIn,loadThread]);
 
-  const today=new Date().toLocaleDateString("en-CA");
+  const today=new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10);
   const filtered=useMemo(()=>conversations.filter(c=>{
     const term=search.trim().toLowerCase();
     const matchesText=[c.wa_id,c.client_name,c.city].some(v=>String(v||"").toLowerCase().includes(term));
@@ -154,6 +154,10 @@ export default function AdminWhatsAppPage() {
   }
   async function saveCrm(e){
     e.preventDefault();if(!selected||busy)return;
+    if(form.status==="vendue" && (detail?.crm_status!=="vendue" || String(detail?.related_quote_id||"")!==String(form.related_quote_id))){
+      const quote=quotes.find(q=>String(q.id)===String(form.related_quote_id));
+      if(!window.confirm(`Confirmer la vente réelle pour la commande N°${quote?.id||"?"} — ${money(form.sale_amount)} ?\nCette action peut envoyer un événement Purchase à Meta si le consentement est valide.`))return;
+    }
     setBusy(true);setError("");setNotice("");
     try{
       const data=await request("",{method:"POST",body:JSON.stringify({
