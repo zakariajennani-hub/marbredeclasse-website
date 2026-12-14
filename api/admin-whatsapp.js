@@ -150,6 +150,8 @@ export default async function handler(req,res) {
         // Only Vendue counts as a purchase. Match to an actual, phone-verified quote.
         const {error:quoteError}=await db.from("quote_requests").update({
           status:"sold",converted_to_sale:true,sale_amount:amount,
+          assigned_to:owner,crm_assigned_at:matchedQuote.crm_assigned_at||new Date().toISOString(),
+          crm_status:"vendue",crm_status_updated_at:new Date().toISOString(),
           sale_date:matchedQuote.sale_date||new Date().toISOString(),
           final_status_updated_at:new Date().toISOString()
         }).eq("id",matchedQuote.id);
