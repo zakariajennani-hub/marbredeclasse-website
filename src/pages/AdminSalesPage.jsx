@@ -22,7 +22,7 @@ export default function AdminSalesPage(){
   const [orders,setOrders]=useState([]),[metrics,setMetrics]=useState([]),[team,setTeam]=useState([]);
   const [chosen,setChosen]=useState(null),[history,setHistory]=useState([]),[form,setForm]=useState(formFrom(null));
   const [sourceFilter,setSourceFilter]=useState("all"),[ownerFilter,setOwnerFilter]=useState("all"),[statusFilter,setStatusFilter]=useState("all");
-  const [search,setSearch]=useState(""),[from,setFrom]=useState(""),[to,setTo]=useState(""),[dateBasis,setDateBasis]=useState("assigned");
+  const [search,setSearch]=useState(""),[from,setFrom]=useState(""),[to,setTo]=useState(""),[dateBasis,setDateBasis]=useState(()=>localStorage.getItem(ADMIN_KEY)?"received":"assigned");
   const [newLead,setNewLead]=useState(emptyLead),[showCreate,setShowCreate]=useState(false),[busy,setBusy]=useState(false);
   const [error,setError]=useState(""),[notice,setNotice]=useState("");
   const [teamSettings,setTeamSettings]=useState({});
@@ -82,11 +82,11 @@ export default function AdminSalesPage(){
       if(mode==="admin"){
         const response=await fetch("/api/admin-login",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({token:loginPassword})});
         const d=await response.json();if(!response.ok||!d.success)throw Error(d.message||"Code incorrect");
-        localStorage.setItem(ADMIN_KEY,loginPassword);setAdmin(loginPassword);
+        localStorage.setItem(ADMIN_KEY,loginPassword);setAdmin(loginPassword);setDateBasis("received");
       }else{
         const response=await fetch("/api/whatsapp-staff-auth",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"login",email,password:loginPassword})});
         const d=await response.json();if(!response.ok||!d.success)throw Error(d.message||"Identifiants incorrects");
-        const session={token:d.token,expires_at:d.expires_at,staff:d.staff};sessionStorage.setItem(STAFF_KEY,JSON.stringify(session));setStaff(session);
+        const session={token:d.token,expires_at:d.expires_at,staff:d.staff};sessionStorage.setItem(STAFF_KEY,JSON.stringify(session));setStaff(session);setDateBasis("assigned");
       }
       setLoginPassword("");
     }catch(e){setError(e.message);}
@@ -162,6 +162,7 @@ export default function AdminSalesPage(){
         <small>Commandes attribuées sur la période : <strong>{m.assignedInPeriod}</strong></small>
         <div className="sales-goal"><span>Objectif mensuel : {money(m.monthly_target)}</span>{m.progress!==null&&<span>{m.progress}%</span>}</div>
         {m.progress!==null&&<div className="sales-progress"><span style={{width:Math.min(100,m.progress)+"%"}}/></div>}
+        {m.progress!==null&&m.progress>=100&&<strong className="sales-bonus-reached">🏆 Objectif atteint — prime à vérifier avec le directeur</strong>}
       </article>)}
       {!metrics.length&&<p>Aucun compte commercial actif configuré.</p>}
     </div>
