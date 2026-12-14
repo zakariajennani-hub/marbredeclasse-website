@@ -38,7 +38,7 @@ export default async function handler(req,res) {
     if(req.method==="GET") {
       const waId=String(req.query?.wa_id||"");
       if(!waId) {
-        let q=db.from("whatsapp_conversations").select("wa_id,client_name,city,handling_mode,preferred_language,current_stage,crm_status,assigned_to,follow_up_date,related_quote_id,sale_amount,updated_at,created_at").order("updated_at",{ascending:false}).limit(250);
+        let q=db.from("whatsapp_conversations").select("wa_id,client_name,city,handling_mode,preferred_language,current_stage,crm_status,assigned_to,crm_assigned_at,follow_up_date,related_quote_id,sale_amount,updated_at,created_at").order("updated_at",{ascending:false}).limit(250);
         if(actor.role!=="manager")q=q.eq("assigned_to",actor.role);
         const {data,error}=await q;
         if(error)throw error;
