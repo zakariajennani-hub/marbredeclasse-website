@@ -166,7 +166,67 @@ Merci de me contacter pour confirmer les détails.
 `;
 };
 
+const buildVasqueMessage = ({ order, client, quoteId }) => `
+🟨 DEMANDE DE DEVIS
+MARBRE DE CLASSE
+
+Référence demande : #${quoteId || "-"}
+
+${line}
+
+🛁 Vasque sur mesure en quartz blanc
+Longueur : ${order.length || "-"} cm
+Largeur : ${order.width || "-"} cm
+Étagère : ${order.shelf ? "Oui" : "Non"}
+Vasque : ${money(order.vasquePrice)}
+Étagère : ${money(order.shelfPrice)}
+Retrait / livraison : ${order.delivery === "delivery" ? (order.city || "À confirmer") : "Showroom"}
+Frais de livraison : ${order.deliveryPrice == null ? "À confirmer" : money(order.deliveryPrice)}
+Total estimatif : ${money(order.total)}
+
+${line}
+
+${buildClientSection(client)}
+
+${line}
+
+Merci de confirmer les détails de cette demande.
+`;
+
+const buildFabricatedTableMessage = ({ order, client, quoteId }) => `
+🟨 DEMANDE DE DEVIS
+MARBRE DE CLASSE
+
+Référence demande : #${quoteId || "-"}
+
+${line}
+
+🪑 ${order.productName || "Table en marbre"}
+Dimensions : ${order.mesure || "-"}
+Quantité : ${order.quantity || 1}
+Chaises incluses : ${order.chaises ?? order.chairCount ?? 0}
+Couleur des chaises : ${order.color || "-"}
+Tissu : ${order.tissu || "-"}
+Total : ${money(order.total)}
+
+${line}
+
+${buildClientSection(client)}
+
+${line}
+
+Merci de confirmer les détails de cette demande.
+`;
+
 export default function buildWhatsAppMessage({ order, client, quoteId }) {
+  if (order?.orderType === "vasque") {
+    return buildVasqueMessage({ order, client, quoteId });
+  }
+
+  if (order?.orderType === "fabricated-table") {
+    return buildFabricatedTableMessage({ order, client, quoteId });
+  }
+
   if (order?.orderType === "chair") {
     return buildChairMessage({ order, client, quoteId });
   }
