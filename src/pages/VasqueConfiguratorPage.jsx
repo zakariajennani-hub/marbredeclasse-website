@@ -162,39 +162,30 @@ export default function VasqueConfiguratorPage() {
      * SUBMIT
      *************************************************/
 
-    function handleDevis(){
-
-        const order={
-
-            product:"Vasque",
-
+    function handleDevis() {
+        const order = {
+            orderType: "vasque",
+            mode: "vasque",
+            product: "Vasque",
+            productId: "vasque-quartz-blanc",
+            productName: "Vasque sur mesure - Quartz blanc",
+            category: "vasques",
             length,
-
             width,
-
-            shelf:includeShelf,
-
-            delivery:deliveryType,
-
+            shelf: includeShelf,
+            delivery: deliveryType,
             city,
-
             vasquePrice,
-
             shelfPrice,
-
             deliveryPrice,
-
-            totalPrice
-
+            total: totalPrice,
+            totalPrice,
+            totals: { finalTotal: totalPrice },
+            sourcePage: "/vasques/configurateur"
         };
-
-        localStorage.setItem(
-            "vasqueOrder",
-            JSON.stringify(order)
-        );
-
+        localStorage.setItem("marbre_devis_order", JSON.stringify(order));
+        localStorage.removeItem("vasqueOrder");
         navigate("/devis");
-
     }
         return (
         <div className="vasque-page">
