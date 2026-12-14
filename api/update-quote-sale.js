@@ -153,7 +153,7 @@ const uploadGoogleAdsOfflineConversion = async ({ quote, saleAmount }) => {
   return data;
 };
 
-const uploadMetaPurchase = async ({ quote, saleAmount }) => {
+export const uploadMetaPurchase = async ({ quote, saleAmount }) => {
   const pixelId = process.env.META_PIXEL_ID;
   const accessToken = process.env.META_ACCESS_TOKEN;
 
