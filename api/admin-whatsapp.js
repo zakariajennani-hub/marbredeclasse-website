@@ -155,7 +155,7 @@ export default async function handler(req,res) {
           else {
             let acceptedByMeta=false;
             try {
-              const event=await uploadMetaPurchase({quote:{...matchedQuote,status:"sold",sale_amount:amount,sale_date:matchedQuote.sale_date||now},saleAmount:amount});
+              const event=await uploadMetaPurchase({quote:{...matchedQuote,status:"sold",sale_amount:amount,sale_date:matchedQuote.sale_date||now},saleAmount:amount,actionSource:"business_messaging"});
               if(Number(event?.response?.events_received||0)<1)throw new Error("Meta n'a confirmé aucun événement");
               acceptedByMeta=true;
               const {error:flagError}=await db.from("quote_requests").update({meta_purchase_sent_at:new Date().toISOString(),crm_meta_processing_at:null}).eq("id",matchedQuote.id);
