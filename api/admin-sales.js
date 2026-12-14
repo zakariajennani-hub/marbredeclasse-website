@@ -10,7 +10,7 @@ const idOk=v=>Number.isSafeInteger(Number(v))&&Number(v)>0;
 async function trackedPurchase(quote,amount) {
   if(quote.meta_purchase_sent_at)return {meta:"deja_envoye"};
   if(quote.marketing_consent!==true)return {meta:"sans_consentement"};
-  if(quote.crm_source!=="site")return {meta:"origine_manuelle"};
+  if(quote.crm_created_by || quote.crm_source!=="site")return {meta:"origine_manuelle"};
   const {data:claim,error:lockError}=await db.from("quote_requests").update({crm_meta_processing_at:new Date().toISOString()})
     .eq("id",quote.id).is("meta_purchase_sent_at",null).is("crm_meta_processing_at",null).select("id").maybeSingle();
   if(lockError)throw lockError;
@@ -106,7 +106,7 @@ export default async function handler(req,res) {
       const {name,phone,city,product_name,total_price,source,source_detail,note,image_data:imageData}=req.body||{};
       if(!cleanText(name,150)||!validPhone(phone)||!cleanText(product_name,200))return bad(res,"Nom, téléphone marocain et produit sont obligatoires");
       if(!LEAD_SOURCES.includes(source))return bad(res,"Sélectionnez la source du contact");
-      if(source==="site" && actor.role!=="manager")return bad(res,"Les nouvelles commandes du site sont enregistrées automatiquement. Choisissez une source réelle.",403);
+      // A manually declared site referral remains unverified for Meta attribution.
       const amount=total_price===""||total_price==null?null:Number(total_price);
       if(amount!==null && (!Number.isFinite(amount)||amount<0||amount>100000000))return bad(res,"Montant estimé invalide");
       let imageBytes=null,imageType=null,imageExt=null;
