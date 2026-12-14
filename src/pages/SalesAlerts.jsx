@@ -68,7 +68,7 @@ export default function SalesAlerts({headers,role}) {
     ...chats.filter(c=>c.crm_status==="reportee"&&c.follow_up_date&&c.follow_up_date<=today).map(c=>({id:"c-"+c.wa_id,label:c.client_name||c.wa_id,day:c.follow_up_date}))
   ],[leads,chats,today]);
   const unassigned=role==="manager"?
-    leads.filter(q=>!q.assigned_to).length+chats.filter(c=>!c.assigned_to).length:0;
+    leads.filter(q=>!q.assigned_to&&q.crm_status==="nouveau"&&!["sold","closed","cancelled"].includes(q.status)).length+chats.filter(c=>!c.assigned_to&&c.crm_status==="nouveau").length:0;
   async function enable() {
     if(typeof Notification==="undefined")return;
     const value=await Notification.requestPermission();
