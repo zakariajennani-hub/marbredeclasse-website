@@ -158,6 +158,7 @@ export default function ChairsPage() {
   function handleBuy() {
     const order = {
       orderType: "chair",
+      mode: "chair",
       category: "Chaise",
       productId: selectedChair.id,
       productName: `Chaise ${selectedChair.name}`,
@@ -168,6 +169,8 @@ export default function ChairsPage() {
       quantity,
       unitPrice: selectedChair.price,
       total,
+      totalPrice: total,
+      totals: { finalTotal: total },
       image: getChairMainImage(selectedChair.id),
       sourcePage: `/chaises/${selectedChair.id}`,
     };
@@ -191,6 +194,7 @@ export default function ChairsPage() {
       JSON.stringify(order)
     );
 
+    localStorage.removeItem("vasqueOrder");
     navigate("/devis");
   }
 
