@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import "./AdminQuotesPage.css";
+import { Link } from "react-router-dom";
 
 const ADMIN_TOKEN_KEY = "marbre_admin_token";
 
@@ -231,6 +232,7 @@ export default function AdminQuotesPage() {
         </div>
 
         <div className="admin-header-actions">
+          <Link to="/admin/whatsapp" style={{ background: "#276547", color: "#fff", borderRadius: 14, padding: "13px 18px", textDecoration: "none", fontWeight: 800 }}>Conversations WhatsApp AI</Link>
           <button type="button" onClick={() => fetchQuotes()}>
             Actualiser
           </button>
