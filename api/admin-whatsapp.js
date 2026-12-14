@@ -54,7 +54,16 @@ export default async function handler(req,res) {
         db.from("quote_requests").select("id,phone,product_name,total_price,status,marketing_consent,meta_purchase_sent_at,created_at").ilike("phone",`%${waId.slice(-9)}`).order("created_at",{ascending:false}).limit(30)
       ]);
       if(mError||hError||qError)throw mError||hError||qError;
-      const quotes=(rawQuotes||[]).filter(q=>normalize(q.phone)===normalize(waId)).map(({phone,...q})=>q);
+      let matchingQuotes=(rawQuotes||[]).filter(q=>normalize(q.phone)===normalize(waId));
+      // Older records may contain spaces in phone numbers, so the suffix query may miss them.
+      if(matchingQuotes.length===0) {
+        const {data:recent,error:fallbackError}=await db.from("quote_requests")
+          .select("id,phone,product_name,total_price,status,marketing_consent,meta_purchase_sent_at,created_at")
+          .order("created_at",{ascending:false}).limit(500);
+        if(fallbackError)throw fallbackError;
+        matchingQuotes=(recent||[]).filter(q=>normalize(q.phone)===normalize(waId));
+      }
+      const quotes=matchingQuotes.map(({phone,...q})=>q);
       return res.status(200).json({success:true,conversation,messages:(messages||[]).reverse(),history:history||[],quotes,role:actor.role});
     }
     const {action,wa_id:waId,message}=req.body||{};
