@@ -1,11 +1,12 @@
 import { useCallback,useEffect,useMemo,useState } from "react";
 import { Link } from "react-router-dom";
 import SalesAlerts from "./SalesAlerts";
+import { MOROCCO_CITIES, CRM_PRODUCTS } from "../data/moroccoCities";
 import "./AdminSalesPage.css";
 
 const ADMIN_KEY="marbre_admin_token",STAFF_KEY="marbre_staff_access";
 const STATUS=[["nouveau","Nouveau"],["interesse","Intéressé"],["pas_interesse","Pas intéressé"],["a_rappeler","À rappeler"],["pas_reponse","Pas de réponse"],["reportee","Reportée"],["confirmee","Confirmée"],["vendue","Vendue"],["annulee","Annulée"],["commande_faute","Commande erronée"],["doublon","Doublon"],["en_attente","En attente"],["en_production","En production"],["livree","Livrée"]];
-const SOURCES=[["recommandation","Recommandation d’un client"],["instagram_story","Story Instagram"],["instagram_dm","Message Instagram"],["whatsapp","WhatsApp"],["telephone","Appel téléphonique"],["showroom","Showroom"],["autre","Autre"]];
+const SOURCES=[["site","Site web"],["recommandation","Recommandation d’un client"],["instagram_story","Story Instagram"],["instagram_dm","Message Instagram"],["whatsapp","WhatsApp"],["telephone","Appel téléphonique"],["showroom","Showroom"],["autre","Autre"]];
 const OWNERS=[["","Non attribué"],["manager","Directeur"],["vendeuse_1","Vendeuse 1"],["vendeuse_2","Vendeuse 2"],["vendeuse_3","Vendeuse 3"],["vendeuse_4","Vendeuse 4"]];
 const REASONS=[["prix","Prix trop élevé"],["livraison","Délai de livraison"],["couleur","Couleur non disponible"],["personnalisation","Personnalisation de la commande"],["autre","Autre raison"]];
 const today=()=>new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10);
@@ -24,6 +25,7 @@ export default function AdminSalesPage(){
   const [sourceFilter,setSourceFilter]=useState("all"),[ownerFilter,setOwnerFilter]=useState("all"),[statusFilter,setStatusFilter]=useState("all");
   const [search,setSearch]=useState(""),[from,setFrom]=useState(""),[to,setTo]=useState(""),[dateBasis,setDateBasis]=useState(()=>localStorage.getItem(ADMIN_KEY)?"received":"assigned");
   const [newLead,setNewLead]=useState(emptyLead),[showCreate,setShowCreate]=useState(false),[busy,setBusy]=useState(false);
+  const [newImage,setNewImage]=useState(""),[detailImage,setDetailImage]=useState(null);
   const [error,setError]=useState(""),[notice,setNotice]=useState("");
   const [teamSettings,setTeamSettings]=useState({});
   const isManager=Boolean(admin),logged=Boolean(admin||staff?.token),role=isManager?"manager":staff?.staff?.slot;
@@ -96,16 +98,47 @@ export default function AdminSalesPage(){
     setError("");setNotice("");
     try{
       const d=await request("?id="+q.id);
-      setChosen(d.quote);setForm(formFrom(d.quote));setHistory(d.history||[]);
+      setChosen(d.quote);setForm(formFrom(d.quote));setHistory(d.history||[]);setDetailImage(d.imageUrl||null);
     }catch(e){setError(e.message);}
+  }
+  async function chooseProductImage(event) {
+    const file=event.target.files?.[0];
+    if(!file){setNewImage("");return;}
+    if(!["image/jpeg","image/png","image/webp"].includes(file.type)){
+      setError("Choisissez une photo JPG, PNG ou WEBP.");return;
+    }
+    if(file.size>15*1024*1024){setError("La photo doit faire moins de 15 Mo avant compression.");return;}
+    try{
+      const dataUrl=await new Promise((resolve,reject)=>{
+        const reader=new FileReader();
+        reader.onload=()=>resolve(reader.result);
+        reader.onerror=()=>reject(Error("Impossible de lire la photo"));
+        reader.readAsDataURL(file);
+      });
+      const photo=new Image();
+      await new Promise((resolve,reject)=>{
+        photo.onload=resolve;photo.onerror=()=>reject(Error("Photo invalide"));
+        photo.src=dataUrl;
+      });
+      const ratio=Math.min(1,1280/Math.max(photo.width,photo.height));
+      const canvas=document.createElement("canvas");
+      canvas.width=Math.max(1,Math.round(photo.width*ratio));
+      canvas.height=Math.max(1,Math.round(photo.height*ratio));
+      const context=canvas.getContext("2d");
+      context.fillStyle="#ffffff";context.fillRect(0,0,canvas.width,canvas.height);
+      context.drawImage(photo,0,0,canvas.width,canvas.height);
+      const optimized=canvas.toDataURL("image/jpeg",0.76);
+      if(optimized.length>2900000)throw Error("Photo trop grande après compression. Choisissez une photo plus petite.");
+      setNewImage(optimized);setError("");
+    }catch(error){setError(error.message);setNewImage("");}
   }
   async function createLead(e){
     e.preventDefault();if(busy)return;
     setBusy(true);setError("");setNotice("");
     try{
-      const d=await request("",{method:"POST",body:JSON.stringify({action:"create",...newLead})});
+      const d=await request("",{method:"POST",body:JSON.stringify({action:"create",...newLead,image_data:newImage||null})});
       setNotice("Commande manuelle N°"+d.id+" créée. "+(isManager?"Elle reste non attribuée.":"Elle est attribuée à votre compte."));
-      setNewLead(emptyLead);setShowCreate(false);
+      setNewLead(emptyLead);setNewImage("");setShowCreate(false);
       await fetchOrders();
       await choose({id:d.id});
     }catch(e){setError(e.message);}
@@ -184,12 +217,27 @@ export default function AdminSalesPage(){
       <div className="sales-form-grid">
         <label>Nom du client<input required value={newLead.name} onChange={e=>setNewLead(p=>({...p,name:e.target.value}))}/></label>
         <label>Téléphone (+212...)<input required type="tel" value={newLead.phone} onChange={e=>setNewLead(p=>({...p,phone:e.target.value}))}/></label>
-        <label>Ville<input value={newLead.city} onChange={e=>setNewLead(p=>({...p,city:e.target.value}))}/></label>
-        <label>Produit souhaité<input required value={newLead.product_name} onChange={e=>setNewLead(p=>({...p,product_name:e.target.value}))}/></label>
+        <label>Ville
+          <select value={newLead.city} onChange={e=>setNewLead(p=>({...p,city:e.target.value}))}>
+            <option value="">Choisir une ville au Maroc</option>
+            {MOROCCO_CITIES.map(c=><option key={c} value={c}>{c}</option>)}
+          </select>
+        </label>
+        <label>Produit souhaité
+          <select required value={newLead.product_name} onChange={e=>setNewLead(p=>({...p,product_name:e.target.value}))}>
+            <option value="">Choisir un produit</option>
+            {CRM_PRODUCTS.map(p=><option key={p} value={p}>{p}</option>)}
+          </select>
+        </label>
         <label>Prix estimé DH (facultatif)<input type="number" min="0" value={newLead.total_price} onChange={e=>setNewLead(p=>({...p,total_price:e.target.value}))}/></label>
         <label>Source du client<select value={newLead.source} onChange={e=>setNewLead(p=>({...p,source:e.target.value}))}>{SOURCES.map(([v,n])=><option key={v} value={v}>{n}</option>)}</select></label>
         <label>Précisions sur la source<input placeholder="Ex. client qui nous a recommandé" value={newLead.source_detail} onChange={e=>setNewLead(p=>({...p,source_detail:e.target.value}))}/></label>
         <label>Note<textarea value={newLead.note} onChange={e=>setNewLead(p=>({...p,note:e.target.value}))}/></label>
+        <label>Photo du produit (facultative)
+          <input type="file" accept="image/jpeg,image/png,image/webp" onChange={chooseProductImage} />
+          <small>JPG / PNG / WEBP. La photo est optimisée puis conservée en espace privé.</small>
+          {newImage&&<img src={newImage} alt="Aperçu du produit choisi" className="sales-photo-preview"/>}
+        </label>
       </div>
       <button disabled={busy} type="submit">Créer la commande</button>
       <p>{isManager?"La nouvelle commande sera visible par vous uniquement jusqu'à son attribution.":"Cette commande sera automatiquement attribuée à votre propre compte."}</p>
@@ -220,7 +268,7 @@ export default function AdminSalesPage(){
       </aside>
       <section className="sales-order-detail">
         {!chosen?<div className="sales-empty">Sélectionnez une commande pour la traiter et l'attribuer.</div>:<form onSubmit={saveOrder}>
-          <div className="sales-detail-heading"><h2>Commande #{chosen.id}</h2><strong>{chosen.name}</strong><p>{chosen.phone} · {chosen.city||"Ville à confirmer"}</p><p>{chosen.product_name}</p></div>
+          <div className="sales-detail-heading"><h2>Commande #{chosen.id}</h2><strong>{chosen.name}</strong><p>{chosen.phone} · {chosen.city||"Ville à confirmer"}</p><p>{chosen.product_name}</p>{detailImage&&<img src={detailImage} alt="Photo du produit associé à la commande" className="sales-photo-preview"/>}</div>
           <div className="sales-form-grid">
             <label>Statut<select value={form.status} onChange={e=>setForm(p=>({...p,status:e.target.value}))}>{STATUS.map(([v,n])=><option key={v} value={v}>{n}</option>)}</select></label>
             <label>Responsable<select value={isManager?form.assigned_to:role} disabled={!isManager} onChange={e=>setForm(p=>({...p,assigned_to:e.target.value}))}>
