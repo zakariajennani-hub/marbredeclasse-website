@@ -290,10 +290,12 @@ export default async function handler(req, res) {
     const alreadySold = existingQuote.status === "sold" && existingQuote.converted_to_sale === true;
     const conversionAllowed = existingQuote.marketing_consent === true;
 
+    const pipelineStatus = {sold:"vendue",confirmed:"confirmee",cancelled:"annulee",production:"en_production",delivered:"livree",new:"nouveau",reviewing:"interesse"}[status];
     const updatePayload = {
       status,
       admin_notes,
       final_status_updated_at: now,
+      ...(pipelineStatus ? {crm_status:pipelineStatus,crm_status_updated_at:now} : {}),
     };
 
     if (status === "sold") {
