@@ -27,7 +27,7 @@ export default async function handler(req, res) {
       const contact = value?.contacts?.[0];
 
       if (status && !message) {
-        console.log("STATUS UPDATE ONLY:", JSON.stringify(status, null, 2));
+        console.log("WHATSAPP STATUS UPDATE ONLY");
         return res.status(200).json({ ok: true, type: "status" });
       }
 
@@ -158,7 +158,7 @@ async function getAiReply({ userMessage, history, conversation, clientName, quot
 - لا تعط سعراً نهائياً إلا إذا توفرت: نوع الرخام، القياسات، المدينة، وهل يريد التوصيل أو التركيب.
 - إذا كانت المعلومات ناقصة، اسأل فقط عن الناقص.
 - إذا اكتملت المعلومات، قل إنك تستطيع إعداد طلب devis مبدئي وأن الفريق سيراجعه.
-- لا تقل للعميل أنك ذكاء اصطناعي.
+- إذا سأل العميل عن هويتك أخبره بأنك مساعد واتساب الآلي الرسمي للشركة، ولا تنتحل صفة موظف بشري.
 - لا تذكر Supabase أو Vercel أو OpenAI.
 - قدم نفسك بصفتك مساعد الشركة الافتراضي إذا سئلت عن ذلك، ولا تدّع أنك موظف بشري.
 - لا تعد أبداً بإرسال صورة أو فيديو إلا إذا أرسلتهما فعلاً من مكتبة الشركة.
