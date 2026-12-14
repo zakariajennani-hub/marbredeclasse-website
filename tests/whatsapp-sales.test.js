@@ -43,3 +43,14 @@ test("Detect order messages and media requests",()=>{
   assert.equal(requestedMedia("بغيت فيديو ديال الكرسي"),true);
   assert.equal(productPageUrl(chair.order_data),"https://www.marbredeclasse.com/chaises/andromeda");
 });
+
+test("Verified category-specific tariff overrides missing chair tariff", () => {
+  process.env.WHATSAPP_DELIVERY_TARIFFS_JSON = JSON.stringify({chair:{rabat:150}});
+  try {
+    const text = formatOrderSummary(chair);
+    assert.match(text, /150 DH/);
+    assert.match(text, /828 DH/);
+  } finally {
+    delete process.env.WHATSAPP_DELIVERY_TARIFFS_JSON;
+  }
+});
