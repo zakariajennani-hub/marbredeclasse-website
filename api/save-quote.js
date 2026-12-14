@@ -1,5 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 import crypto from "node:crypto";
+import {queueCrmPush} from "../lib/crmPush.js";
 
 const supabase = createClient(
   process.env.SUPABASE_URL,
@@ -172,6 +173,11 @@ export default async function handler(req, res) {
       console.error("SUPABASE SAVE QUOTE ERROR:", error.code, error.message);
       return res.status(500).json({ success: false, error: "Erreur lors de l'enregistrement du devis." });
     }
+
+    // Notify only the director; new website requests stay invisible to unassigned salespeople.
+    try {
+      await queueCrmPush("manager",`new:quote:${quote.id}:manager`,"📥 Nouvelle commande du site",`Commande N°${quote.id} · ${clientName} · ${productName}`,"/admin/sales");
+    } catch (pushError) {console.error("CRM NEW ORDER PUSH",pushError);}
 
     if (consent) {
       try {
