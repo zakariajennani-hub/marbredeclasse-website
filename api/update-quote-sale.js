@@ -350,16 +350,46 @@ export default async function handler(req, res) {
     }
 
     if (status === "sold" && conversionAllowed && !existingQuote.meta_purchase_sent_at) {
+      let claimed = false;
+      let acceptedByMeta = false;
       try {
-        metaResult = await uploadMetaPurchase({
-          quote: data,
-          saleAmount: finalAmount,
-        });
-
-        extraUpdatePayload.meta_purchase_sent_at = new Date().toISOString();
+        const { data: lock, error: lockError } = await supabase
+          .from("quote_requests")
+          .update({ crm_meta_processing_at: new Date().toISOString() })
+          .eq("id", quote_id)
+          .is("meta_purchase_sent_at", null)
+          .is("crm_meta_processing_at", null)
+          .select("id")
+          .maybeSingle();
+        if (lockError) throw lockError;
+        if (!lock) {
+          metaWarning = "Conversion Meta déjà envoyée ou en cours de traitement";
+        } else {
+          claimed = true;
+          metaResult = await uploadMetaPurchase({
+            quote: data,
+            saleAmount: finalAmount,
+          });
+          if (Number(metaResult?.response?.events_received || 0) < 1) {
+            throw new Error("Meta n'a confirmé aucun événement");
+          }
+          acceptedByMeta = true;
+          // Persist immediately before any other tracking updates, avoiding a second send.
+          const { error: ackError } = await supabase.from("quote_requests")
+            .update({ meta_purchase_sent_at: new Date().toISOString(), crm_meta_processing_at: null })
+            .eq("id", quote_id);
+          if (ackError) throw ackError;
+        }
       } catch (metaError) {
         console.error("META CAPI PURCHASE ERROR:", metaError);
-        metaWarning = metaError.message;
+        metaWarning = acceptedByMeta
+          ? "Meta a accepté l'événement, mais le statut local n'a pas été enregistré. Vérification manuelle nécessaire."
+          : "Meta: " + (metaError.message || "Erreur d'envoi");
+        // Once accepted by Meta, keep the claim to avoid accidental resends.
+        if (claimed && !acceptedByMeta) {
+          await supabase.from("quote_requests")
+            .update({ crm_meta_processing_at: null }).eq("id", quote_id);
+        }
       }
     }
 
