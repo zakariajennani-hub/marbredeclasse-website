@@ -128,7 +128,9 @@ export default async function handler(req,res) {
       if(status==="vendue"&&!moneyOk(amount))return bad(res,"Montant réel de vente requis");
       if(status==="vendue"&&!old.converted_to_sale&&!req.body.confirm_sale)return bad(res,"Confirmation explicite de la vente requise",409);
       const now=new Date().toISOString();
+      const legacyStatus={interesse:"negotiation",pas_interesse:"closed",pas_reponse:"contacted",a_rappeler:"contacted",reportee:"contacted",confirmee:"confirmed",annulee:"cancelled",commande_faute:"cancelled",en_attente:"reviewing",en_production:"production",livree:"delivered",nouveau:"new"}[status];
       const patch={
+        ...(legacyStatus?{status:legacyStatus}:{}),
         assigned_to:owner,crm_assigned_at:owner&&owner!==old.assigned_to?now:owner?old.crm_assigned_at:null,
         crm_assigned_by:owner!==old.assigned_to?actor.label:old.crm_assigned_by,
         crm_status:status,crm_status_updated_at:now,
