@@ -1,5 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 import { uploadMetaPurchase } from "./update-quote-sale.js";
+import {queueCrmPush} from "../lib/crmPush.js";
 
 const db = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY);
 const statuses = new Set(["nouveau","interesse","pas_interesse","a_rappeler","pas_reponse","reportee","confirmee","vendue","annulee","commande_faute","doublon","en_attente","en_production","livree"]);
@@ -137,6 +138,10 @@ export default async function handler(req,res) {
       };
       const {data:saved,error:saveError}=await db.from("whatsapp_conversations").update(payload).eq("wa_id",waId).select("*").single();
       if(saveError)throw saveError;
+      if(owner && owner!=="manager" && owner!==conversation.assigned_to){
+        try{await queueCrmPush(owner,`assigned:chat:${waId}:${owner}:${saved.crm_assigned_at||Date.now()}`,"📥 Conversation WhatsApp attribuée",`${saved.client_name||waId} · prise en charge demandée`,"/admin/whatsapp");}
+        catch(pushError){console.error("WHATSAPP ASSIGNMENT PUSH",pushError);}
+      }
       const {error:historyError}=await db.from("whatsapp_crm_history").insert({
         wa_id:waId,old_status:conversation.crm_status,new_status:status,
         old_assigned_to:conversation.assigned_to,new_assigned_to:owner,
