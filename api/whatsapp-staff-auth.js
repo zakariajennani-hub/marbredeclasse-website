@@ -9,7 +9,8 @@ export default async function handler(req,res) {
   try {
     const {action,email,password,slot,display_name:displayName} = req.body || {};
     if (req.method === "POST" && action === "login") {
-      const {data,error} = await db.auth.signInWithPassword({email:String(email||"").trim().toLowerCase(),password:String(password||"")});
+      const loginClient = createClient(process.env.SUPABASE_URL,process.env.SUPABASE_SERVICE_ROLE_KEY,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
+      const {data,error} = await loginClient.auth.signInWithPassword({email:String(email||"").trim().toLowerCase(),password:String(password||"")});
       if(error || !data?.session) return res.status(401).json({success:false,message:"Identifiants incorrects"});
       const {data:staff,error:staffError} = await db.from("whatsapp_staff").select("slot,display_name,email,active").eq("user_id",data.user.id).maybeSingle();
       if(staffError || !staff?.active) return res.status(403).json({success:false,message:"Compte non autorisé"});
