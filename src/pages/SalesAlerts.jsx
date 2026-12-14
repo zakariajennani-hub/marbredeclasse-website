@@ -35,7 +35,7 @@ export default function SalesAlerts({headers,role}) {
       const today=formatDay(new Date());
       const newlyAssigned=os.filter(q=>{
         const date=role==="manager"?q.created_at:q.crm_assigned_at;
-        return date && new Date(date).getTime()>cursor && (role!=="manager"||!q.assigned_to);
+        return date && new Date(date).getTime()>cursor;
       });
       const newlyAssignedChats=cs.filter(c=>{
         const date=role==="manager"?c.created_at:c.crm_assigned_at;
