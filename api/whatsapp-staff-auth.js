@@ -16,7 +16,9 @@ export default async function handler(req,res) {
       if(staffError || !staff?.active) return res.status(403).json({success:false,message:"Compte non autorisé"});
       return res.status(200).json({success:true,token:data.session.access_token,expires_at:data.session.expires_at,staff});
     }
-    if (req.method === "POST" && action === "change_password") {
+    // Mot de passe géré uniquement par le directeur via la console interne.
+    if (req.method === "POST" && action === "change_password") return res.status(403).json({success:false,message:"Seul le directeur peut modifier les mots de passe."});
+    if (false) {
       const bearer = String(req.headers.authorization||"").replace(/^Bearer\s+/i,"");
       const {data:userData,error:userError} = await db.auth.getUser(bearer);
       if(userError || !userData?.user) return res.status(401).json({success:false,message:"Session expirée"});
