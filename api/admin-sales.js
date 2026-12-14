@@ -112,7 +112,7 @@ export default async function handler(req,res) {
       let imageBytes=null,imageType=null,imageExt=null;
       if(imageData){
         if(typeof imageData!=="string"||imageData.length>3000000)return bad(res,"Image trop volumineuse (maximum 2 Mo après compression)");
-        const match=/^data:(image\\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(imageData);
+        const match=/^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(imageData);
         if(!match)return bad(res,"Format d'image invalide");
         imageType=match[1];
         imageBytes=Buffer.from(match[2],"base64");
