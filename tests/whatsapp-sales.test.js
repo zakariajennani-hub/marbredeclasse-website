@@ -38,7 +38,7 @@ test("Media catalog does not send unapproved images or fake videos",()=>{
     ]
   });
   const result=approvedProductMedia(chair.order_data);
-  assert.equal(result.length, 4);
+  assert.equal(result.length, 3);
   assert.equal(result[0].type, "image");
   assert.ok(result.some(x => x.type === "video"));
   assert.ok(result.every(x => x.url.includes("marbredeclasse") && x.approved));
