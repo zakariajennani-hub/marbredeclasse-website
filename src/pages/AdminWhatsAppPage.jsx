@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import "./AdminWhatsAppPage.css";
+import SalesAlerts from "./SalesAlerts";
 
 const ADMIN_KEY = "marbre_admin_token";
 const STAFF_KEY = "marbre_staff_access";
@@ -24,6 +25,8 @@ const initialForm = (c) => ({
   assigned_to: c?.assigned_to || "",
   follow_up_date: c?.follow_up_date || "",
   crm_note: c?.crm_note || "",
+  rejection_reason: c?.crm_rejection_reason || "",
+  rejection_other: c?.crm_rejection_other || "",
   related_quote_id: c?.related_quote_id ? String(c.related_quote_id) : "",
   sale_amount: c?.sale_amount == null ? "" : String(c.sale_amount)
 });
@@ -229,6 +232,7 @@ export default function AdminWhatsAppPage() {
         <div><small>MARBRE DE CLASSE · CRM</small><h1>Conversations WhatsApp AI</h1><p>Qualification des prospects, ventes, rappels et prises en charge.</p></div>
         <div className="wa-header-actions">
           <span className="wa-current-user">{ownerLabel(currentRole)}</span>
+          <Link to="/admin/sales">Commandes & CA</Link>
           {isManager&&<><Link to="/admin/quotes">Demandes de devis</Link><button type="button" onClick={()=>setTeamOpen(!teamOpen)}>Équipe</button></>}
           <button type="button" onClick={loadList}>Actualiser</button>
           <button type="button" onClick={logout}>Déconnexion</button>
@@ -259,6 +263,7 @@ export default function AdminWhatsAppPage() {
         </details>
       </section>}
 
+      <SalesAlerts headers={headers} role={currentRole} />
       <div className="wa-kpis">
         <div><small>Conversations visibles</small><strong>{conversations.length}</strong></div>
         <div><small>Intéressés</small><strong>{count("interesse")}</strong></div>
@@ -325,6 +330,19 @@ export default function AdminWhatsAppPage() {
                 {form.status==="reportee"&&<label>Date du rappel — jour, mois, année
                   <input type="date" min={today} required value={form.follow_up_date} onChange={e=>setForm(p=>({...p,follow_up_date:e.target.value}))}/>
                 </label>}
+                {["pas_interesse","annulee","commande_faute"].includes(form.status)&&<>
+                  <label>Motif de refus
+                    <select required value={form.rejection_reason} onChange={e=>setForm(p=>({...p,rejection_reason:e.target.value}))}>
+                      <option value="">Choisir un motif</option>
+                      <option value="prix">Prix</option>
+                      <option value="livraison">Délai de livraison</option>
+                      <option value="couleur">Couleur indisponible</option>
+                      <option value="personnalisation">Personnalisation</option>
+                      <option value="autre">Autre</option>
+                    </select>
+                  </label>
+                  {form.rejection_reason==="autre"&&<label>Précisez la raison<input required value={form.rejection_other} onChange={e=>setForm(p=>({...p,rejection_other:e.target.value}))}/></label>}
+                </>}
                 {form.status==="vendue"&&<>
                   <label>Commande du site (facultative, nécessaire pour Meta)
                     <select value={form.related_quote_id} onChange={e=>{
