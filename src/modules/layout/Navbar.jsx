@@ -1,13 +1,20 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Link, NavLink, useLocation } from "react-router-dom";
 
 import "./Navbar.css";
 
 export default function Navbar() {
   const [menuOpen, setMenuOpen] = useState(false);
+  const [staffSession, setStaffSession] = useState(() => Boolean(sessionStorage.getItem("marbre_staff_access")) && !localStorage.getItem("marbre_admin_token"));
+  useEffect(() => {
+    const refresh = () => setStaffSession(Boolean(sessionStorage.getItem("marbre_staff_access")) && !localStorage.getItem("marbre_admin_token"));
+    window.addEventListener("marbre-staff-auth", refresh);
+    window.addEventListener("storage", refresh);
+    return () => {window.removeEventListener("marbre-staff-auth", refresh);window.removeEventListener("storage", refresh);};
+  }, []);
   const { pathname } = useLocation();
   // In the restricted sales workspace, staff have no navigation to storefront pages.
-  const inStaffCrm = pathname.startsWith("/admin/") && !localStorage.getItem("marbre_admin_token") && Boolean(sessionStorage.getItem("marbre_staff_access"));
+  const inStaffCrm = pathname.startsWith("/admin/") && staffSession;
   if (inStaffCrm) return null;
 
   const closeMenu = () => {
