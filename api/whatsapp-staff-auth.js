@@ -18,17 +18,6 @@ export default async function handler(req,res) {
     }
     // Mot de passe géré uniquement par le directeur via la console interne.
     if (req.method === "POST" && action === "change_password") return res.status(403).json({success:false,message:"Seul le directeur peut modifier les mots de passe."});
-    if (false) {
-      const bearer = String(req.headers.authorization||"").replace(/^Bearer\s+/i,"");
-      const {data:userData,error:userError} = await db.auth.getUser(bearer);
-      if(userError || !userData?.user) return res.status(401).json({success:false,message:"Session expirée"});
-      const {data:staff}=await db.from("whatsapp_staff").select("active").eq("user_id",userData.user.id).maybeSingle();
-      if(!staff?.active) return res.status(403).json({success:false,message:"Non autorisé"});
-      if(typeof password !== "string" || password.length < 12 || password.length > 128) return res.status(400).json({success:false,message:"Nouveau mot de passe: 12 caractères minimum"});
-      const {error}=await db.auth.admin.updateUserById(userData.user.id,{password});
-      if(error) throw error;
-      return res.status(200).json({success:true});
-    }
     if(!isAdmin(req)) return res.status(401).json({success:false,message:"Accès administrateur requis"});
     if(req.method === "GET") {
       const {data,error}=await db.from("whatsapp_staff").select("email,display_name,slot,active,created_at,work_start_date,monthly_target").order("slot");
