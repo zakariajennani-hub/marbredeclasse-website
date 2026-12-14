@@ -11,20 +11,23 @@ const chair = {
     sourcePage: "/chaises/andromeda"
   }
 };
-test("Known chair is described with real price but no fabricated delivery fee",()=>{
+test("Rabat chair delivery rate is 290 and total is 968 DH",()=>{
   const text=formatOrderSummary(chair);
   assert.match(text, /#104/);
   assert.match(text, /Andromeda/);
   assert.match(text, /678 DH/);
   assert.match(text, /Beige/);
   assert.match(text, /توصيل/);
-  assert.match(text, /الفريق يأكدها/);
+  assert.match(text, /290 DH/);
+  assert.match(text, /968 DH/);
+  assert.match(text, /050810025010753788200158/);
+  assert.match(text, /MARBRE DE CLASSE/);
   assert.match(text, /بعد ما توصلك السلعة/);
 });
 test("Floor delivery pricing is scoped only to floor products",()=>{
   const quote={...chair,id:105,order_data:{orderType:"standard-floor",mode:"Sol / formats standards",services:{delivery:true,deliveryPrice:250},totals:{finalTotal:2900}}};
   assert.match(formatOrderSummary(quote),/250 DH/);
-  assert.doesNotMatch(formatOrderSummary(chair),/250 DH/);
+  assert.match(formatOrderSummary(chair), /290 DH/);
 });
 test("Media catalog does not send unapproved images or fake videos",()=>{
   process.env.WHATSAPP_PRODUCT_MEDIA_JSON=JSON.stringify({
@@ -44,13 +47,12 @@ test("Detect order messages and media requests",()=>{
   assert.equal(productPageUrl(chair.order_data),"https://www.marbredeclasse.com/chaises/andromeda");
 });
 
-test("Verified category-specific tariff overrides missing chair tariff", () => {
-  process.env.WHATSAPP_DELIVERY_TARIFFS_JSON = JSON.stringify({chair:{rabat:150}});
-  try {
-    const text = formatOrderSummary(chair);
-    assert.match(text, /150 DH/);
-    assert.match(text, /828 DH/);
-  } finally {
-    delete process.env.WHATSAPP_DELIVERY_TARIFFS_JSON;
-  }
+
+test("Casablanca table delivery 490, north 790 and remaining cities 950", () => {
+  const table = { ...chair, total_price: 6999, product_name:"Table en travertin", order_data:{orderType:"fabricated-table", mesure:"160×90", chaises:6} };
+  assert.match(formatOrderSummary({...table,city:"الدار البيضاء"}),/490 DH/);
+  assert.match(formatOrderSummary({...table,city:"الدار البيضاء"}),/7\\s?489 DH/);
+  assert.match(formatOrderSummary({...table,city:"طنجة"}),/790 DH/);
+  assert.match(formatOrderSummary({...table,city:"تطوان"}),/790 DH/);
+  assert.match(formatOrderSummary({...table,city:"مراكش"}),/950 DH/);
 });
