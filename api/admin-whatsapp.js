@@ -93,21 +93,25 @@ export default async function handler(req,res) {
       let matchedQuote=null;
       if(status==="vendue") {
         if(!owner)return res.status(400).json({success:false,message:"Choisissez le responsable de cette vente"});
-        if(!Number.isInteger(Number(quoteId))||Number(quoteId)<=0||!Number.isFinite(amount)||amount<=0)
-          return res.status(400).json({success:false,message:"Pour Vendue, choisissez un devis vérifié et le montant final"});
-        const {data,error}=await db.from("quote_requests").select("*").eq("id",Number(quoteId)).maybeSingle();
-        if(error)throw error;
-        if(!data || normalize(data.phone)!==normalize(waId))
-          return res.status(400).json({success:false,message:"Ce devis ne correspond pas au numéro de téléphone du client"});
-        matchedQuote=data;
-        if(conversation.crm_status==="vendue" && conversation.related_quote_id && conversation.related_quote_id!==Number(quoteId))
-          return res.status(409).json({success:false,message:"Vente déjà associée à un autre devis. Vérification du directeur nécessaire."});
+        if(!Number.isFinite(amount)||amount<=0)
+          return res.status(400).json({success:false,message:"Pour Vendue, indiquez le montant final de la vente"});
+        if(quoteId) {
+          if(!Number.isInteger(Number(quoteId))||Number(quoteId)<=0)
+            return res.status(400).json({success:false,message:"Identifiant du devis invalide"});
+          const {data,error}=await db.from("quote_requests").select("*").eq("id",Number(quoteId)).maybeSingle();
+          if(error)throw error;
+          if(!data || normalize(data.phone)!==normalize(waId))
+            return res.status(400).json({success:false,message:"Ce devis ne correspond pas au numéro de téléphone du client"});
+          matchedQuote=data;
+          if(conversation.crm_status==="vendue" && conversation.related_quote_id && conversation.related_quote_id!==Number(quoteId))
+            return res.status(409).json({success:false,message:"Vente déjà associée à un autre devis. Vérification du directeur nécessaire."});
+        }
       }
       const payload={
         crm_status:status,assigned_to:owner,
         follow_up_date:status==="reportee"?followUpDate:null,
         crm_note:typeof note==="string"?note.slice(0,2500):null,
-        related_quote_id:status==="vendue"?Number(quoteId):(conversation.related_quote_id||null),
+        related_quote_id:status==="vendue"?(matchedQuote?.id||null):(conversation.related_quote_id||null),
         sale_amount:status==="vendue"?amount:(conversation.sale_amount||null),
         crm_status_updated_at:new Date().toISOString()
       };
@@ -119,7 +123,7 @@ export default async function handler(req,res) {
         follow_up_date:payload.follow_up_date,note:payload.crm_note,changed_by:actor.role==="manager"?"Directeur":actor.display_name||actor.role
       });
       if(historyError)console.error("CRM AUDIT FAILED",historyError);
-      let meta="non_applicable",metaWarning=null;
+      let meta=status==="vendue"&&!matchedQuote?"sans_devis":"non_applicable",metaWarning=null;
       if(matchedQuote) {
         // Only Vendue counts as a purchase. Match to an actual, phone-verified quote.
         const {error:quoteError}=await db.from("quote_requests").update({
@@ -140,16 +144,20 @@ export default async function handler(req,res) {
           if(claimError){console.error("META CLAIM ERROR",claimError);metaWarning="Événement Meta non démarré : verrou indisponible";}
           else if(!claimed)meta="deja_en_cours";
           else {
+            let acceptedByMeta=false;
             try {
               const event=await uploadMetaPurchase({quote:{...matchedQuote,status:"sold",sale_amount:amount,sale_date:matchedQuote.sale_date||now},saleAmount:amount});
               if(Number(event?.response?.events_received||0)<1)throw new Error("Meta n'a confirmé aucun événement");
+              acceptedByMeta=true;
               const {error:flagError}=await db.from("quote_requests").update({meta_purchase_sent_at:new Date().toISOString(),crm_meta_processing_at:null}).eq("id",matchedQuote.id);
               if(flagError)throw flagError;
               meta="envoye";
             }catch(metaError) {
               console.error("META PURCHASE ERROR",metaError);
-              await db.from("quote_requests").update({crm_meta_processing_at:null}).eq("id",matchedQuote.id);
-              meta="erreur";metaWarning="La vente a été enregistrée, mais Meta n'a pas confirmé la conversion. Vérifiez le suivi avant de réessayer.";
+              if(!acceptedByMeta)await db.from("quote_requests").update({crm_meta_processing_at:null}).eq("id",matchedQuote.id);
+              meta="erreur";metaWarning=acceptedByMeta
+                ? "Meta a accepté l'événement, mais l'archivage a échoué. Vérifiez avant toute nouvelle tentative."
+                : "La vente a été enregistrée, mais Meta n'a pas confirmé la conversion. Vérifiez le suivi avant de réessayer.";
             }
           }
         }
