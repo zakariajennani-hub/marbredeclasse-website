@@ -51,7 +51,7 @@ test("Detect order messages and media requests",()=>{
 test("Casablanca table delivery 490, north 790 and remaining cities 950", () => {
   const table = { ...chair, total_price: 6999, product_name:"Table en travertin", order_data:{orderType:"fabricated-table", mesure:"160×90", chaises:6} };
   assert.match(formatOrderSummary({...table,city:"الدار البيضاء"}),/490 DH/);
-  assert.match(formatOrderSummary({...table,city:"الدار البيضاء"}),/7\\s?489 DH/);
+  assert.match(formatOrderSummary({...table,city:"الدار البيضاء"}),/7\s?489 DH/);
   assert.match(formatOrderSummary({...table,city:"طنجة"}),/790 DH/);
   assert.match(formatOrderSummary({...table,city:"تطوان"}),/790 DH/);
   assert.match(formatOrderSummary({...table,city:"مراكش"}),/950 DH/);
