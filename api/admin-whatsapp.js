@@ -65,6 +65,13 @@ export default async function handler(req,res) {
 
     if(action==="takeover"||action==="resume") {
       const mode=action==="takeover"?"human":"ai";
+      if(action==="takeover" && actor.role!=="manager" && !conversation.assigned_to) {
+        const {data:claim,error:claimError}=await db.from("whatsapp_conversations")
+          .update({assigned_to:actor.role}).eq("wa_id",waId).is("assigned_to",null)
+          .select("wa_id").maybeSingle();
+        if(claimError)throw claimError;
+        if(!claim)return res.status(409).json({success:false,message:"La conversation vient d'être attribuée à une autre personne. Actualisez la page."});
+      }
       const {error}=await db.from("whatsapp_conversations").update({handling_mode:mode,updated_at:new Date().toISOString()}).eq("wa_id",waId);
       if(error)throw error;
       return res.status(200).json({success:true,mode});
