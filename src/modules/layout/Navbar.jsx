@@ -1,10 +1,14 @@
 import { useState } from "react";
-import { Link, NavLink } from "react-router-dom";
+import { Link, NavLink, useLocation } from "react-router-dom";
 
 import "./Navbar.css";
 
 export default function Navbar() {
   const [menuOpen, setMenuOpen] = useState(false);
+  const { pathname } = useLocation();
+  // In the restricted sales workspace, staff have no navigation to storefront pages.
+  const inStaffCrm = pathname.startsWith("/admin/") && !localStorage.getItem("marbre_admin_token") && Boolean(sessionStorage.getItem("marbre_staff_access"));
+  if (inStaffCrm) return null;
 
   const closeMenu = () => {
     setMenuOpen(false);
