@@ -60,7 +60,7 @@ async function metrics(actor,from,to) {
       totals[period.name]=Math.round((fromQuotes+fromChat)*100)/100;
     }
     const assignedInPeriod=(quotes||[]).filter(q=>q.assigned_to===slot&&q.crm_assigned_at&&String(q.crm_assigned_at).slice(0,10)>=selectedFrom&&String(q.crm_assigned_at).slice(0,10)<=selectedTo).length
-      +(waSales||[]).filter(q=>q.assigned_to===slot&&q.crm_assigned_at&&String(q.crm_assigned_at).slice(0,10)>=selectedFrom&&String(q.crm_assigned_at).slice(0,10)<=selectedTo).length;
+      +(waSales||[]).filter(q=>q.assigned_to===slot&&!q.related_quote_id&&q.crm_assigned_at&&String(q.crm_assigned_at).slice(0,10)>=selectedFrom&&String(q.crm_assigned_at).slice(0,10)<=selectedTo).length;
     return {slot,name:settings?.display_name||slot,work_start_date:settings?.work_start_date||null,monthly_target:goal,totals,assignedInPeriod,progress:goal>0?Math.round(totals.monthly/goal*100):null};
   });
 }
