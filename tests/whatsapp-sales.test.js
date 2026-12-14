@@ -38,8 +38,11 @@ test("Media catalog does not send unapproved images or fake videos",()=>{
     ]
   });
   const result=approvedProductMedia(chair.order_data);
-  assert.equal(result.length,1);
-  assert.equal(result[0].type,"image");
+  assert.equal(result.length, 4);
+  assert.equal(result[0].type, "image");
+  assert.ok(result.some(x => x.type === "video"));
+  assert.ok(result.every(x => x.url.includes("marbredeclasse") && x.approved));
+  assert.ok(!result.some(x => x.url.includes("malicious.test")));
 });
 test("Detect order messages and media requests",()=>{
   assert.equal(requestedSummary("Référence demande : #104"),true);
@@ -55,4 +58,11 @@ test("Casablanca table delivery 490, north 790 and remaining cities 950", () => 
   assert.match(formatOrderSummary({...table,city:"طنجة"}),/790 DH/);
   assert.match(formatOrderSummary({...table,city:"تطوان"}),/790 DH/);
   assert.match(formatOrderSummary({...table,city:"مراكش"}),/950 DH/);
+});
+
+test("Merchant-provided dining table has two real photos and a video", () => {
+  const product = { productId: "table-salle-a-manger-sur-mesure" };
+  const assets = approvedProductMedia(product);
+  assert.equal(assets.filter(x => x.type === "image").length,2);
+  assert.equal(assets.filter(x => x.type === "video").length,1);
 });
