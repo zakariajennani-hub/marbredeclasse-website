@@ -153,7 +153,7 @@ const uploadGoogleAdsOfflineConversion = async ({ quote, saleAmount }) => {
   return data;
 };
 
-export const uploadMetaPurchase = async ({ quote, saleAmount }) => {
+export const uploadMetaPurchase = async ({ quote, saleAmount, actionSource = "website" }) => {
   const pixelId = process.env.META_PIXEL_ID;
   const accessToken = process.env.META_ACCESS_TOKEN;
 
@@ -190,9 +190,10 @@ export const uploadMetaPurchase = async ({ quote, saleAmount }) => {
           new Date(quote.sale_date || new Date()).getTime() / 1000
         ),
         event_id: eventId,
-        action_source: "website",
-        event_source_url:
-          quote.landing_page || "https://www.marbredeclasse.com",
+        action_source: actionSource,
+        ...(actionSource === "website"
+          ? { event_source_url: quote.landing_page || "https://www.marbredeclasse.com" }
+          : {}),
         user_data: userData,
         custom_data: {
           currency: DEFAULT_CURRENCY,
