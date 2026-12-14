@@ -219,7 +219,12 @@ export default function StandardFloorCalculator({ product }) {
         origin: product.origin,
         price: product.price,
       },
+      orderType: "standard-floor",
       mode: "Sol / formats standards",
+      productId: product.id,
+      productName: product.name,
+      category: product.categoryLabel || product.category || "Sol",
+      sourcePage: `/products/${product.id}`,
       lines,
       services: {
         delivery: deliveryEnabled,
@@ -246,6 +251,9 @@ export default function StandardFloorCalculator({ product }) {
         servicesTotal,
         finalTotal,
       },
+      total: finalTotal,
+      totalPrice: finalTotal,
+      quantity: totalPieces,
     };
   };
 
@@ -450,6 +458,7 @@ export default function StandardFloorCalculator({ product }) {
     });
 
     localStorage.setItem("marbre_devis_order", JSON.stringify(order));
+    localStorage.removeItem("vasqueOrder");
 
     navigate("/devis");
   };
