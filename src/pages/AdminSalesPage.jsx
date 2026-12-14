@@ -1,0 +1,242 @@
+import { useCallback,useEffect,useMemo,useState } from "react";
+import { Link } from "react-router-dom";
+import SalesAlerts from "./SalesAlerts";
+import "./AdminSalesPage.css";
+
+const ADMIN_KEY="marbre_admin_token",STAFF_KEY="marbre_staff_access";
+const STATUS=[["nouveau","Nouveau"],["interesse","Intéressé"],["pas_interesse","Pas intéressé"],["a_rappeler","À rappeler"],["pas_reponse","Pas de réponse"],["reportee","Reportée"],["confirmee","Confirmée"],["vendue","Vendue"],["annulee","Annulée"],["commande_faute","Commande erronée"],["doublon","Doublon"],["en_attente","En attente"],["en_production","En production"],["livree","Livrée"]];
+const SOURCES=[["recommandation","Recommandation d’un client"],["instagram_story","Story Instagram"],["instagram_dm","Message Instagram"],["whatsapp","WhatsApp"],["telephone","Appel téléphonique"],["showroom","Showroom"],["autre","Autre"]];
+const OWNERS=[["","Non attribué"],["manager","Directeur"],["vendeuse_1","Vendeuse 1"],["vendeuse_2","Vendeuse 2"],["vendeuse_3","Vendeuse 3"],["vendeuse_4","Vendeuse 4"]];
+const REASONS=[["prix","Prix trop élevé"],["livraison","Délai de livraison"],["couleur","Couleur non disponible"],["personnalisation","Personnalisation de la commande"],["autre","Autre raison"]];
+const today=()=>new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10);
+const money=n=>Number(n||0).toLocaleString("fr-FR").replace(/[\u202f\u00a0]/g," ")+" DH";
+const label=(options,value)=>options.find(x=>x[0]===value)?.[1]||value||"—";
+const emptyLead={name:"",phone:"",city:"",product_name:"",total_price:"",source:"recommandation",source_detail:"",note:""};
+const formFrom=q=>({status:q?.crm_status||"nouveau",assigned_to:q?.assigned_to||"",follow_up_date:q?.crm_follow_up_date||"",
+  rejection_reason:q?.crm_rejection_reason||"",rejection_other:q?.crm_rejection_other||"",note:q?.crm_note||"",sale_amount:q?.sale_amount==null?"":String(q.sale_amount)});
+
+export default function AdminSalesPage(){
+  const [admin,setAdmin]=useState(()=>localStorage.getItem(ADMIN_KEY)||"");
+  const [staff,setStaff]=useState(()=>{try{const x=JSON.parse(sessionStorage.getItem(STAFF_KEY)||"null");return x?.expires_at*1000>Date.now()?x:null;}catch{return null;}});
+  const [mode,setMode]=useState("admin"),[loginPassword,setLoginPassword]=useState(""),[email,setEmail]=useState("");
+  const [orders,setOrders]=useState([]),[metrics,setMetrics]=useState([]),[team,setTeam]=useState([]);
+  const [chosen,setChosen]=useState(null),[history,setHistory]=useState([]),[form,setForm]=useState(formFrom(null));
+  const [sourceFilter,setSourceFilter]=useState("all"),[ownerFilter,setOwnerFilter]=useState("all"),[statusFilter,setStatusFilter]=useState("all");
+  const [search,setSearch]=useState(""),[from,setFrom]=useState(""),[to,setTo]=useState(""),[dateBasis,setDateBasis]=useState("assigned");
+  const [newLead,setNewLead]=useState(emptyLead),[showCreate,setShowCreate]=useState(false),[busy,setBusy]=useState(false);
+  const [error,setError]=useState(""),[notice,setNotice]=useState("");
+  const [teamSettings,setTeamSettings]=useState({});
+  const isManager=Boolean(admin),logged=Boolean(admin||staff?.token),role=isManager?"manager":staff?.staff?.slot;
+  const headers=useMemo(()=>isManager?{"x-admin-token":admin}:{Authorization:"Bearer "+staff?.token},[admin,isManager,staff]);
+  const request=useCallback(async(path="",options={})=>{
+    const response=await fetch("/api/admin-sales"+path,{...options,headers:{...headers,...(options.body?{"Content-Type":"application/json"}:{})}});
+    const data=await response.json();
+    if(response.status===401){localStorage.removeItem(ADMIN_KEY);sessionStorage.removeItem(STAFF_KEY);setAdmin("");setStaff(null);throw Error("Session expirée : reconnectez-vous.");}
+    if(!response.ok||!data.success)throw Error(data.message||"Erreur serveur");
+    return data;
+  },[headers]);
+  const fetchOrders=useCallback(async()=>{
+    if(!logged)return;
+    try{
+      const p=new URLSearchParams();
+      if(from)p.set("from",from);
+      if(to)p.set("to",to);
+      p.set("date_basis",dateBasis);
+      const data=await request("?"+p.toString());
+      setOrders(data.orders||[]);
+    }catch(e){setError(e.message);}
+  },[logged,request,from,to,dateBasis]);
+  const fetchMetrics=useCallback(async()=>{
+    if(!logged)return;
+    try{
+      const p=new URLSearchParams({action:"metrics"});
+      if(from)p.set("from",from);if(to)p.set("to",to);
+      const d=await request("?"+p.toString());setMetrics(d.metrics||[]);
+    }catch(e){setError(e.message);}
+  },[logged,request,from,to]);
+  const fetchTeam=useCallback(async()=>{
+    if(!isManager)return;
+    try{
+      const r=await fetch("/api/whatsapp-staff-auth",{headers});
+      const d=await r.json();if(!r.ok||!d.success)throw Error(d.message||"Erreur");
+      setTeam(d.staff||[]);
+      setTeamSettings(Object.fromEntries((d.staff||[]).map(u=>[u.slot,{work_start_date:u.work_start_date||"",monthly_target:String(u.monthly_target||0)}])));
+    }catch(e){setError(e.message);}
+  },[isManager,headers]);
+  useEffect(()=>{
+    if(!logged)return;
+    fetchOrders();fetchMetrics();
+    const timer=setInterval(()=>{fetchOrders();fetchMetrics();},20000);
+    return()=>clearInterval(timer);
+  },[logged,fetchOrders,fetchMetrics]);
+  useEffect(()=>{if(isManager)fetchTeam();},[isManager,fetchTeam]);
+  const filtered=useMemo(()=>orders.filter(q=>{
+    const text=[q.name,q.phone,q.city,q.product_name,q.id].join(" ").toLowerCase();
+    return text.includes(search.toLowerCase())&&(statusFilter==="all"||q.crm_status===statusFilter)
+      &&(sourceFilter==="all"||q.crm_source===sourceFilter)
+      &&(ownerFilter==="all"||q.assigned_to===ownerFilter||(ownerFilter==="none"&&!q.assigned_to));
+  }),[orders,search,statusFilter,sourceFilter,ownerFilter]);
+  async function login(e){
+    e.preventDefault();setError("");
+    try{
+      if(mode==="admin"){
+        const response=await fetch("/api/admin-login",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({token:loginPassword})});
+        const d=await response.json();if(!response.ok||!d.success)throw Error(d.message||"Code incorrect");
+        localStorage.setItem(ADMIN_KEY,loginPassword);setAdmin(loginPassword);
+      }else{
+        const response=await fetch("/api/whatsapp-staff-auth",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"login",email,password:loginPassword})});
+        const d=await response.json();if(!response.ok||!d.success)throw Error(d.message||"Identifiants incorrects");
+        const session={token:d.token,expires_at:d.expires_at,staff:d.staff};sessionStorage.setItem(STAFF_KEY,JSON.stringify(session));setStaff(session);
+      }
+      setLoginPassword("");
+    }catch(e){setError(e.message);}
+  }
+  function logout(){localStorage.removeItem(ADMIN_KEY);sessionStorage.removeItem(STAFF_KEY);setAdmin("");setStaff(null);setChosen(null);setOrders([]);}
+  async function choose(q){
+    setError("");setNotice("");
+    try{
+      const d=await request("?id="+q.id);
+      setChosen(d.quote);setForm(formFrom(d.quote));setHistory(d.history||[]);
+    }catch(e){setError(e.message);}
+  }
+  async function createLead(e){
+    e.preventDefault();if(busy)return;
+    setBusy(true);setError("");setNotice("");
+    try{
+      const d=await request("",{method:"POST",body:JSON.stringify({action:"create",...newLead})});
+      setNotice("Commande manuelle N°"+d.id+" créée. "+(isManager?"Elle reste non attribuée.":"Elle est attribuée à votre compte."));
+      setNewLead(emptyLead);setShowCreate(false);
+      await fetchOrders();
+      await choose({id:d.id});
+    }catch(e){setError(e.message);}
+    finally{setBusy(false);}
+  }
+  async function saveOrder(e){
+    e.preventDefault();if(!chosen||busy)return;
+    if(form.status==="vendue"&&!chosen.converted_to_sale&&!window.confirm("Confirmez-vous une VENTE RÉELLE pour la commande N°"+chosen.id+" au montant de "+money(form.sale_amount)+" ?"))return;
+    setBusy(true);setError("");setNotice("");
+    try{
+      const d=await request("",{method:"POST",body:JSON.stringify({action:"update",id:chosen.id,...form,confirm_sale:form.status==="vendue"})});
+      const msg={envoye:"Conversion Purchase reçue par Meta.",deja_envoye:"Conversion déjà envoyée.",sans_consentement:"Aucune conversion Meta : consentement absent.",origine_manuelle:"Commande manuelle : aucune conversion Meta envoyée.",en_cours:"Conversion Meta déjà en traitement.",erreur:"Envoi Meta non confirmé."};
+      setNotice("Suivi enregistré. "+(msg[d.meta]||"")+(d.metaWarning?" "+d.metaWarning:""));
+      await Promise.all([fetchOrders(),fetchMetrics(),choose({id:chosen.id})]);
+    }catch(e){setError(e.message);}
+    finally{setBusy(false);}
+  }
+  async function saveTarget(slot){
+    const settings=teamSettings[slot];
+    setBusy(true);setError("");setNotice("");
+    try{
+      const response=await fetch("/api/whatsapp-staff-auth",{method:"POST",headers:{...headers,"Content-Type":"application/json"},body:JSON.stringify({action:"update_settings",slot,...settings})});
+      const d=await response.json();if(!response.ok||!d.success)throw Error(d.message||"Erreur");
+      setNotice("Objectif et date de début enregistrés pour "+label(OWNERS,slot)+".");
+      await Promise.all([fetchTeam(),fetchMetrics()]);
+    }catch(e){setError(e.message);}
+    finally{setBusy(false);}
+  }
+
+  if(!logged)return <main className="sales-page sales-login">
+    <form onSubmit={login} className="sales-login-card">
+      <h1>MARBRE DE CLASSE · Ventes</h1>
+      <p>Suivi des commandes et performance commerciale.</p>
+      <div className="sales-login-types"><button type="button" className={mode==="admin"?"active":""} onClick={()=>setMode("admin")}>Directeur</button><button type="button" className={mode==="staff"?"active":""} onClick={()=>setMode("staff")}>Équipe</button></div>
+      {mode==="staff"&&<input type="email" placeholder="Email professionnel" required value={email} onChange={e=>setEmail(e.target.value)}/>}
+      <input type="password" placeholder={mode==="admin"?"Code administrateur":"Mot de passe"} required value={loginPassword} onChange={e=>setLoginPassword(e.target.value)}/>
+      <button type="submit">Connexion</button>{error&&<p className="sales-error">{error}</p>}
+    </form>
+  </main>;
+
+  return <main className="sales-page">
+    <header className="sales-page-header">
+      <div><small>MARBRE DE CLASSE · CRM</small><h1>Commandes & performance</h1><p>{isManager?"Répartition des nouveaux contacts et pilotage des vendeuses.":"Vos commandes attribuées, rappels et chiffre d'affaires."}</p></div>
+      <div className="sales-header-actions"><Link to="/admin/whatsapp">Conversations WhatsApp</Link><button type="button" onClick={()=>setShowCreate(!showCreate)}>+ Nouvelle commande</button><button type="button" onClick={()=>{fetchOrders();fetchMetrics();}}>Actualiser</button><button type="button" onClick={logout}>Déconnexion</button></div>
+    </header>
+    {error&&<div role="alert" className="sales-error">{error}</div>}
+    {notice&&<div role="status" className="sales-notice">{notice}</div>}
+    <SalesAlerts headers={headers} role={role}/>
+    <div className="sales-performance">
+      {metrics.map(m=><article key={m.slot}>
+        <strong>{m.name}</strong><small>CA du mois</small><b>{money(m.totals.monthly)}</b>
+        <small>Depuis le {m.work_start_date||"début du mois"} : {money(m.totals.since_start)}</small>
+        <small>Période sélectionnée : {money(m.totals.filtered)}</small>
+        <div className="sales-goal"><span>Objectif mensuel : {money(m.monthly_target)}</span>{m.progress!==null&&<span>{m.progress}%</span>}</div>
+        {m.progress!==null&&<div className="sales-progress"><span style={{width:Math.min(100,m.progress)+"%"}}/></div>}
+      </article>)}
+      {!metrics.length&&<p>Aucun compte commercial actif configuré.</p>}
+    </div>
+
+    {isManager&&<details className="sales-targets">
+      <summary>⚙️ Objectifs, primes et dates de début des vendeuses</summary>
+      <p>Les montants servent de référence pour le calcul de la prime. Aucune prime n'est versée automatiquement.</p>
+      {team.map(u=><div key={u.slot} className="sales-target-row">
+        <strong>{label(OWNERS,u.slot)} · {u.display_name}</strong>
+        <label>Date de début<input type="date" value={teamSettings[u.slot]?.work_start_date||""} onChange={e=>setTeamSettings(p=>({...p,[u.slot]:{...p[u.slot],work_start_date:e.target.value}}))}/></label>
+        <label>Objectif mensuel DH<input type="number" min="0" step="1" value={teamSettings[u.slot]?.monthly_target||"0"} onChange={e=>setTeamSettings(p=>({...p,[u.slot]:{...p[u.slot],monthly_target:e.target.value}}))}/></label>
+        <button type="button" disabled={busy} onClick={()=>saveTarget(u.slot)}>Enregistrer</button>
+      </div>)}
+      {!team.length&&<p>Créez d'abord les comptes des vendeuses dans l'onglet Équipe de WhatsApp.</p>}
+    </details>}
+
+    {showCreate&&<form className="sales-new-lead" onSubmit={createLead}>
+      <h2>Nouvelle commande / nouveau contact</h2>
+      <div className="sales-form-grid">
+        <label>Nom du client<input required value={newLead.name} onChange={e=>setNewLead(p=>({...p,name:e.target.value}))}/></label>
+        <label>Téléphone (+212...)<input required type="tel" value={newLead.phone} onChange={e=>setNewLead(p=>({...p,phone:e.target.value}))}/></label>
+        <label>Ville<input value={newLead.city} onChange={e=>setNewLead(p=>({...p,city:e.target.value}))}/></label>
+        <label>Produit souhaité<input required value={newLead.product_name} onChange={e=>setNewLead(p=>({...p,product_name:e.target.value}))}/></label>
+        <label>Prix estimé DH (facultatif)<input type="number" min="0" value={newLead.total_price} onChange={e=>setNewLead(p=>({...p,total_price:e.target.value}))}/></label>
+        <label>Source du client<select value={newLead.source} onChange={e=>setNewLead(p=>({...p,source:e.target.value}))}>{SOURCES.map(([v,n])=><option key={v} value={v}>{n}</option>)}</select></label>
+        <label>Précisions sur la source<input placeholder="Ex. client qui nous a recommandé" value={newLead.source_detail} onChange={e=>setNewLead(p=>({...p,source_detail:e.target.value}))}/></label>
+        <label>Note<textarea value={newLead.note} onChange={e=>setNewLead(p=>({...p,note:e.target.value}))}/></label>
+      </div>
+      <button disabled={busy} type="submit">Créer la commande</button>
+      <p>{isManager?"La nouvelle commande sera visible par vous uniquement jusqu'à son attribution.":"Cette commande sera automatiquement attribuée à votre propre compte."}</p>
+    </form>}
+
+    <section className="sales-filters">
+      <label>Recherche<input type="search" placeholder="Nom, téléphone, n°..." value={search} onChange={e=>setSearch(e.target.value)}/></label>
+      <label>Statut<select value={statusFilter} onChange={e=>setStatusFilter(e.target.value)}><option value="all">Tous les statuts</option>{STATUS.map(([v,n])=><option key={v} value={v}>{n}</option>)}</select></label>
+      <label>Source<select value={sourceFilter} onChange={e=>setSourceFilter(e.target.value)}><option value="all">Toutes les sources</option><option value="site">Site web</option>{SOURCES.map(([v,n])=><option key={v} value={v}>{n}</option>)}</select></label>
+      {isManager&&<label>Responsable<select value={ownerFilter} onChange={e=>setOwnerFilter(e.target.value)}><option value="all">Toute l'équipe</option><option value="none">Non attribué</option>{OWNERS.filter(([v])=>v).map(([v,n])=><option key={v} value={v}>{n}</option>)}</select></label>}
+      <label>Filtrer selon<select value={dateBasis} onChange={e=>setDateBasis(e.target.value)}><option value="assigned">Date d'attribution</option><option value="received">Date de réception</option></select></label>
+      <label>Du<input type="date" value={from} onChange={e=>setFrom(e.target.value)}/></label>
+      <label>Au<input type="date" min={from||undefined} value={to} onChange={e=>setTo(e.target.value)}/></label>
+      <button type="button" onClick={()=>{setFrom("");setTo("");setSearch("");setStatusFilter("all");setSourceFilter("all");setOwnerFilter("all");}}>Effacer les filtres</button>
+    </section>
+    <div className="sales-grid">
+      <aside className="sales-order-list">
+        <h2>Commandes ({filtered.length})</h2>
+        {filtered.map(q=><button key={q.id} type="button" className={"sales-order "+(chosen?.id===q.id?"selected":"")} onClick={()=>choose(q)}>
+          <div><strong>#{q.id} · {q.name}</strong><span>{label(STATUS,q.crm_status)}</span></div>
+          <small>{q.phone} · {q.product_name||"Produit non précisé"}</small>
+          <small>{q.crm_source==="site"?"Site web":label(SOURCES,q.crm_source)} · {q.assigned_to?label(OWNERS,q.assigned_to):"🔒 Non attribué"}</small>
+          <small>Reçue : {q.created_at?new Date(q.created_at).toLocaleString("fr-FR"):"—"}</small>
+          {q.crm_assigned_at&&<small>Attribuée : {new Date(q.crm_assigned_at).toLocaleString("fr-FR")}</small>}
+          {q.crm_status==="reportee"&&q.crm_follow_up_date&&<small>📅 Rappel : {q.crm_follow_up_date}</small>}
+        </button>)}
+        {!filtered.length&&<p>Aucune commande dans la période et les filtres sélectionnés.</p>}
+      </aside>
+      <section className="sales-order-detail">
+        {!chosen?<div className="sales-empty">Sélectionnez une commande pour la traiter et l'attribuer.</div>:<form onSubmit={saveOrder}>
+          <div className="sales-detail-heading"><h2>Commande #{chosen.id}</h2><strong>{chosen.name}</strong><p>{chosen.phone} · {chosen.city||"Ville à confirmer"}</p><p>{chosen.product_name}</p></div>
+          <div className="sales-form-grid">
+            <label>Statut<select value={form.status} onChange={e=>setForm(p=>({...p,status:e.target.value}))}>{STATUS.map(([v,n])=><option key={v} value={v}>{n}</option>)}</select></label>
+            <label>Responsable<select value={isManager?form.assigned_to:role} disabled={!isManager} onChange={e=>setForm(p=>({...p,assigned_to:e.target.value}))}>
+              {OWNERS.filter(([v])=>isManager||v===role).map(([v,n])=><option key={v} value={v}>{n}</option>)}
+            </select></label>
+            {form.status==="reportee"&&<label>Date du report (jour/mois/année)<input type="date" required min={today()} value={form.follow_up_date} onChange={e=>setForm(p=>({...p,follow_up_date:e.target.value}))}/></label>}
+            {["pas_interesse","annulee","commande_faute"].includes(form.status)&&<>
+              <label>Motif de refus<select required value={form.rejection_reason} onChange={e=>setForm(p=>({...p,rejection_reason:e.target.value}))}><option value="">Sélectionnez un motif</option>{REASONS.map(([v,n])=><option key={v} value={v}>{n}</option>)}</select></label>
+              {form.rejection_reason==="autre"&&<label>Autre motif<input required value={form.rejection_other} onChange={e=>setForm(p=>({...p,rejection_other:e.target.value}))}/></label>}
+            </>}
+            {form.status==="vendue"&&<label>Montant final de la vente (DH)<input type="number" min="0.01" step="0.01" required value={form.sale_amount} onChange={e=>setForm(p=>({...p,sale_amount:e.target.value}))}/></label>}
+          </div>
+          {form.status==="vendue"&&<p className="sales-info">Un événement Purchase n'est envoyé à Meta que pour une vente vérifiée provenant du site, avec consentement marketing, et s'il n'a pas déjà été envoyé.</p>}
+          <label className="sales-full-note">Notes internes<textarea rows={3} value={form.note} onChange={e=>setForm(p=>({...p,note:e.target.value}))}/></label>
+          <button type="submit" disabled={busy}>{busy?"Enregistrement...":"Enregistrer la commande"}</button>
+          <details className="sales-history"><summary>Historique ({history.length})</summary>{history.map(h=><p key={h.id}><strong>{label(STATUS,h.new_status)}</strong> · {h.changed_by} · {new Date(h.created_at).toLocaleString("fr-FR")}</p>)}</details>
+        </form>}
+      </section>
+    </div>
+  </main>;
+}
