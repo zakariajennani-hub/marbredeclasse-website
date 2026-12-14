@@ -67,7 +67,7 @@ export default function QuoteRequestPage() {
     const fullName = client.fullName.trim();
     const phone = client.phone.trim();
     const city = client.city.trim();
-    if (!fullName || !city || !/^\\+?[0-9\\s().-]{9,20}$/.test(phone)) {
+    if (!fullName || !city || !/^\+?[0-9\s().-]{9,20}$/.test(phone)) {
       setFormError("Veuillez indiquer votre nom, un numéro de téléphone valide et votre ville.");
       return;
     }
