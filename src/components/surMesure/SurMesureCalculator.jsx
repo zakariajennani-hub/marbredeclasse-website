@@ -100,6 +100,7 @@ export default function SurMesureCalculator({ marble }) {
 
   const confirmDevis = () => {
     const order = {
+      orderType: "sur_mesure",
       mode: "sur_mesure",
       productType: "Marbre sur mesure",
       productId: marble.id,
@@ -119,6 +120,9 @@ export default function SurMesureCalculator({ marble }) {
       totalQuantity: calculations.totalQuantity,
       totalSurface: Number(calculations.totalSurface.toFixed(2)),
       totalPrice: Math.round(calculations.totalPrice),
+      total: Math.round(calculations.totalPrice),
+      totals: { finalTotal: Math.round(calculations.totalPrice) },
+      sourcePage: `/sur-mesure/${marble.slug}`,
     };
 
     trackAddToCart({
@@ -136,6 +140,7 @@ export default function SurMesureCalculator({ marble }) {
     });
 
     localStorage.setItem("marbre_devis_order", JSON.stringify(order));
+    localStorage.removeItem("vasqueOrder");
     navigate("/devis");
   };
 
