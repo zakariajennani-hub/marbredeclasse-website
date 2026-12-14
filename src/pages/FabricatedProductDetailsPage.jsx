@@ -168,16 +168,19 @@ export default function FabricatedProductDetailsPage() {
   function buildOrderData() {
     return {
       orderType: "fabricated-table",
-      mode: "Projet sur mesure",
+      mode: "fabricated-table",
       product_type: "Table / produit fabriqué",
       productId: product.id,
       product_id: product.id,
       productName: product.name,
       product_name: product.name,
+      category: product.category || "PRODUIT SUR MESURE",
       productCategory: product.category || "PRODUIT SUR MESURE",
       product_category: product.category || "PRODUIT SUR MESURE",
       price: totalPrice,
       total: totalPrice,
+      totalPrice,
+      totals: { finalTotal: totalPrice },
       total_price: totalPrice,
       unitPrice: currentUnitPrice,
       unit_price: currentUnitPrice,
@@ -227,6 +230,7 @@ export default function FabricatedProductDetailsPage() {
     });
 
     localStorage.setItem("marbre_devis_order", JSON.stringify(orderData));
+    localStorage.removeItem("vasqueOrder");
     navigate("/devis");
   };
 

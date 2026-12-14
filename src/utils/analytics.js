@@ -4,7 +4,10 @@ const DEFAULT_CURRENCY = "MAD";
 
 const isBrowser = () => typeof window !== "undefined";
 
-const hasFbq = () => isBrowser() && typeof window.fbq === "function";
+const hasMarketingConsent = () =>
+  isBrowser() && localStorage.getItem("marbre_marketing_consent") === "accepted";
+
+const hasFbq = () => hasMarketingConsent() && typeof window.fbq === "function";
 
 const cleanObject = (obj = {}) => {
   return Object.fromEntries(
@@ -108,9 +111,13 @@ const pushDataLayer = (eventName, data = {}) => {
   }
 };
 
-const trackMeta = (eventName, data = {}) => {
+const trackMeta = (eventName, data = {}, eventId = "") => {
   if (!hasFbq()) return;
-  window.fbq("track", eventName, cleanObject(data));
+  if (eventId) {
+    window.fbq("track", eventName, cleanObject(data), { eventID: eventId });
+  } else {
+    window.fbq("track", eventName, cleanObject(data));
+  }
 };
 
 const trackMetaCustom = (eventName, data = {}) => {
@@ -124,13 +131,14 @@ const trackAll = ({
   metaCustomEvent,
   dataLayerData = {},
   metaData = {},
+  metaEventId = "",
 }) => {
   if (dataLayerEvent) {
     pushDataLayer(dataLayerEvent, dataLayerData);
   }
 
   if (metaEvent) {
-    trackMeta(metaEvent, metaData);
+    trackMeta(metaEvent, metaData, metaEventId);
   }
 
   if (metaCustomEvent) {
@@ -186,7 +194,7 @@ export const initAnalytics = () => {
   captureAdClickIds();
   initGA4Direct();
 
-  if (!window.fbq) {
+  if (hasMarketingConsent() && !window.fbq) {
     !(function (f, b, e, v, n, t, s) {
       if (f.fbq) return;
 
@@ -219,7 +227,12 @@ export const initAnalytics = () => {
     window.fbq("init", PIXEL_ID);
   }
 
-  trackPageView();
+};
+
+export const setMarketingTrackingConsent = (allowed) => {
+  if (!isBrowser()) return;
+  localStorage.setItem("marbre_marketing_consent", allowed ? "accepted" : "declined");
+  if (allowed) initAnalytics();
 };
 
 export const trackPageView = () => {
@@ -357,6 +370,7 @@ export const trackLead = ({
   fullName = "",
   firstName = "",
   lastName = "",
+  eventId = "",
 } = {}) => {
   setGoogleEnhancedUserData({
     email,
@@ -390,6 +404,7 @@ export const trackLead = ({
     metaEvent: "Lead",
     dataLayerData,
     metaData,
+    metaEventId: eventId,
   });
 };
 

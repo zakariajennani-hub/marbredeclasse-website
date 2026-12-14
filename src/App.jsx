@@ -40,6 +40,7 @@ function RouteChangeTracker() {
   const location = useLocation();
 
   useEffect(() => {
+    initAnalytics();
     trackPageView();
   }, [location.pathname, location.search]);
 
@@ -48,7 +49,6 @@ function RouteChangeTracker() {
 
 export default function App() {
   useEffect(() => {
-    initAnalytics();
     initClarity();
   }, []);
 

@@ -48,9 +48,7 @@ const buildFbc = (quote) => {
   if (quote.fbc) return quote.fbc;
   if (!quote.fbclid) return undefined;
 
-  const timestamp = Math.floor(
-    new Date(quote.created_at || quote.sale_date || Date.now()).getTime() / 1000
-  );
+  const timestamp = new Date(quote.created_at || quote.sale_date || Date.now()).getTime();
 
   return `fb.1.${timestamp}.${quote.fbclid}`;
 };
@@ -155,7 +153,7 @@ const uploadGoogleAdsOfflineConversion = async ({ quote, saleAmount }) => {
   return data;
 };
 
-const uploadMetaPurchase = async ({ quote, saleAmount, req }) => {
+const uploadMetaPurchase = async ({ quote, saleAmount }) => {
   const pixelId = process.env.META_PIXEL_ID;
   const accessToken = process.env.META_ACCESS_TOKEN;
 
@@ -167,12 +165,9 @@ const uploadMetaPurchase = async ({ quote, saleAmount, req }) => {
   const phone = normalizeMoroccanPhone(quote.phone);
   const fbc = buildFbc(quote);
 
-  const clientIp =
-    req.headers["x-forwarded-for"]?.split(",")[0]?.trim() ||
-    req.headers["x-real-ip"] ||
-    undefined;
-
-  const userAgent = req.headers["user-agent"] || quote.browser || undefined;
+  // A CRM click comes from an administrator; never attribute that browser to the customer.
+  const clientIp = quote.client_ip || undefined;
+  const userAgent = quote.client_user_agent || quote.browser || undefined;
 
   const userData = {
     external_id: sha256(`quote-${quote.id}`),
@@ -180,6 +175,7 @@ const uploadMetaPurchase = async ({ quote, saleAmount, req }) => {
     client_ip_address: clientIp,
     client_user_agent: userAgent,
     fbc,
+    fbp: quote.fbp || undefined,
   };
 
   Object.keys(userData).forEach((key) => {
@@ -290,6 +286,8 @@ export default async function handler(req, res) {
     }
 
     const now = new Date().toISOString();
+    const alreadySold = existingQuote.status === "sold" && existingQuote.converted_to_sale === true;
+    const conversionAllowed = existingQuote.marketing_consent === true;
 
     const updatePayload = {
       status,
@@ -299,7 +297,7 @@ export default async function handler(req, res) {
 
     if (status === "sold") {
       updatePayload.sale_amount = finalAmount;
-      updatePayload.sale_date = now;
+      updatePayload.sale_date = alreadySold && existingQuote.sale_date ? existingQuote.sale_date : now;
       updatePayload.converted_to_sale = true;
     }
 
@@ -332,7 +330,7 @@ export default async function handler(req, res) {
 
     const extraUpdatePayload = {};
 
-    if (status === "sold" && !existingQuote.google_offline_conversion_sent_at) {
+    if (status === "sold" && conversionAllowed && !existingQuote.google_offline_conversion_sent_at) {
       try {
         googleAdsResult = await uploadGoogleAdsOfflineConversion({
           quote: data,
@@ -351,12 +349,11 @@ export default async function handler(req, res) {
       }
     }
 
-    if (status === "sold" && !existingQuote.meta_purchase_sent_at) {
+    if (status === "sold" && conversionAllowed && !existingQuote.meta_purchase_sent_at) {
       try {
         metaResult = await uploadMetaPurchase({
           quote: data,
           saleAmount: finalAmount,
-          req,
         });
 
         extraUpdatePayload.meta_purchase_sent_at = new Date().toISOString();
