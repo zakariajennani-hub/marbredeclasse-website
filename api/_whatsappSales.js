@@ -54,6 +54,14 @@ function deliveryDescription(quote) {
   const base = `نوصلو الطلبات لجميع أنحاء المغرب، ومن بينها ${city || "المدينة ديالك"}.`;
   const zoneId = aliases[cityKey(city)] || cityKey(city);
   const zone = deliveryZones.find(x => x.id === zoneId && !x.custom);
+  // Verified business tariffs may be added per product type and city without redeploying.
+  // Example: {"chair":{"rabat":50},"fabricated-table":{"casablanca":650}}
+  let verifiedTariffs = {};
+  try { verifiedTariffs = JSON.parse(process.env.WHATSAPP_DELIVERY_TARIFFS_JSON || "{}"); } catch { verifiedTariffs = {}; }
+  const exactFee = verifiedTariffs?.[type]?.[zoneId];
+  if (Number.isFinite(exactFee) && exactFee >= 0) {
+    return `${base}\nثمن التوصيل المؤكد لهاد المنتوج: ${money(exactFee)}.\nالمجموع مع التوصيل: ${money(Number(quote.total_price || 0) + exactFee)}، إذا ما كانش التوصيل داخل مسبقاً فالثمن.`;
+  }
   // Do NOT apply the flooring fee table to chairs or dining tables.
   if (type === "standard-floor" || order.mode === "Sol / formats standards") {
     if (order.services?.delivery && Number.isFinite(Number(order.services.deliveryPrice))) {
