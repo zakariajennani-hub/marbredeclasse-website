@@ -29,7 +29,7 @@ export default async function handler(req,res) {
     }
     if(!isAdmin(req)) return res.status(401).json({success:false,message:"Accès administrateur requis"});
     if(req.method === "GET") {
-      const {data,error}=await db.from("whatsapp_staff").select("email,display_name,slot,active,created_at").order("slot");
+      const {data,error}=await db.from("whatsapp_staff").select("email,display_name,slot,active,created_at,work_start_date,monthly_target").order("slot");
       if(error) throw error;
       return res.status(200).json({success:true,staff:data||[]});
     }
@@ -46,6 +46,19 @@ export default async function handler(req,res) {
         await db.auth.admin.deleteUser(created.user.id);
         throw insertError;
       }
+      return res.status(200).json({success:true});
+    }
+    if(action === "update_settings") {
+      const start=req.body?.work_start_date || null;
+      const goal=Number(req.body?.monthly_target);
+      if(!allowedSlots.has(slot) || (start && (!/^\d{4}-\d{2}-\d{2}$/.test(start) || Number.isNaN(Date.parse(start)))) || !Number.isFinite(goal) || goal<0 || goal>100000000) {
+        return res.status(400).json({success:false,message:"Date de début ou objectif de chiffre d'affaires invalide"});
+      }
+      const {data,error}=await db.from("whatsapp_staff")
+        .update({work_start_date:start,monthly_target:goal}).eq("slot",slot)
+        .select("slot").maybeSingle();
+      if(error) throw error;
+      if(!data)return res.status(404).json({success:false,message:"Compte non trouvé"});
       return res.status(200).json({success:true});
     }
     if(action === "disable" || action === "enable") {
