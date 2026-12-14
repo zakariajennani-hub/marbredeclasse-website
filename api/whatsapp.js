@@ -58,6 +58,12 @@ export default async function handler(req, res) {
       await upsertConversation(from, clientName);
       const history = await getConversationHistory(from, 8);
       const conversation = await getConversation(from);
+      // During human takeover, archive incoming customer messages without invoking AI.
+      if (conversation?.handling_mode === "human") {
+        await saveMessage(from, "user", text || "[Message non textuel]");
+        console.log("HUMAN HANDOFF ACTIVE; AI REPLY SUPPRESSED");
+        return res.status(200).json({ ok: true, type: "human_handoff" });
+      }
       const requestedLanguage = detectLanguagePreference(text);
       const preferredLanguage = requestedLanguage || conversation?.preferred_language || "fr";
       if (requestedLanguage && requestedLanguage !== conversation?.preferred_language) {
@@ -103,6 +109,12 @@ export default async function handler(req, res) {
         });
       }
 
+      // Recheck manual takeover immediately before sending, to avoid most concurrent replies.
+      const currentHandling = await getConversation(from);
+      if (currentHandling?.handling_mode === "human") {
+        console.log("HUMAN TOOK OVER DURING AI RESPONSE; SUPPRESS AUTO REPLY");
+        return res.status(200).json({ ok: true, type: "human_handoff" });
+      }
       // Never mark an outgoing message delivered before Meta accepts it.
       await sendWhatsAppMessage(from, reply);
       await saveMessage(from, "assistant", reply);
