@@ -1,0 +1,157 @@
+import { getCrmActor,crmDb as db,STAFF_SLOTS,CRM_STATUS,REJECTION_REASONS,LEAD_SOURCES,normalizePhone,validPhone,validDay,managerOrOwner,cleanText } from "./_crmSecurity.js";
+import { uploadMetaPurchase } from "./update-quote-sale.js";
+const permittedOwner = value=>value===null||value==="manager"||STAFF_SLOTS.includes(value);
+const moneyOk = value=>Number.isFinite(Number(value))&&Number(value)>0&&Number(value)<=100000000;
+const timezoneDay = () => new Intl.DateTimeFormat("en-CA",{timeZone:"Africa/Casablanca",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
+const bad=(res,message,status=400)=>res.status(status).json({success:false,message});
+const idOk=v=>Number.isSafeInteger(Number(v))&&Number(v)>0;
+async function trackedPurchase(quote,amount) {
+  if(quote.meta_purchase_sent_at)return {meta:"deja_envoye"};
+  if(quote.marketing_consent!==true)return {meta:"sans_consentement"};
+  if(quote.crm_source!=="site")return {meta:"origine_manuelle"};
+  const {data:claim,error:lockError}=await db.from("quote_requests").update({crm_meta_processing_at:new Date().toISOString()})
+    .eq("id",quote.id).is("meta_purchase_sent_at",null).is("crm_meta_processing_at",null).select("id").maybeSingle();
+  if(lockError)throw lockError;
+  if(!claim)return {meta:"en_cours"};
+  let accepted=false;
+  try {
+    const sent=await uploadMetaPurchase({quote:{...quote,sale_amount:amount,sale_date:quote.sale_date||new Date().toISOString()},saleAmount:amount});
+    if(Number(sent.response?.events_received||0)<1)throw Error("Meta n'a confirmé aucun événement");
+    accepted=true;
+    const {error}=await db.from("quote_requests").update({meta_purchase_sent_at:new Date().toISOString(),crm_meta_processing_at:null}).eq("id",quote.id);
+    if(error)throw error;
+    return {meta:"envoye"};
+  } catch(e) {
+    console.error("CRM PURCHASE DELIVERY",e);
+    if(!accepted)await db.from("quote_requests").update({crm_meta_processing_at:null}).eq("id",quote.id);
+    return {meta:"erreur",metaWarning:accepted?"Meta a accepté la conversion mais son archivage a échoué. Contactez l'administrateur avant tout renvoi.":"Vente enregistrée, envoi Meta non confirmé."};
+  }
+}
+function safeQuote(q) {
+  return {id:q.id,name:q.client_name||q.name,phone:q.phone,city:q.city||q.area,product_name:q.product_name,
+    total_price:q.total_price,crm_source:q.crm_source||"site",crm_source_detail:q.crm_source_detail,
+    crm_status:q.crm_status||"nouveau",status:q.status,assigned_to:q.assigned_to,
+    crm_follow_up_date:q.crm_follow_up_date,crm_rejection_reason:q.crm_rejection_reason,crm_rejection_other:q.crm_rejection_other,
+    crm_note:q.crm_note,created_at:q.created_at,crm_assigned_at:q.crm_assigned_at,
+    sale_amount:q.sale_amount,sale_date:q.sale_date,converted_to_sale:q.converted_to_sale,
+    meta_purchase_sent_at:q.meta_purchase_sent_at,crm_status_updated_at:q.crm_status_updated_at};
+}
+async function metrics(actor,from,to) {
+  const {data:staff,error:sError}=await db.from("whatsapp_staff").select("slot,display_name,work_start_date,monthly_target,active");
+  if(sError)throw sError;
+  const {data:quotes,error:qError}=await db.from("quote_requests").select("id,assigned_to,status,converted_to_sale,sale_amount,sale_date,created_at").eq("converted_to_sale",true).not("assigned_to","is",null).limit(10000);
+  if(qError)throw qError;
+  const {data:waSales,error:wError}=await db.from("whatsapp_conversations").select("wa_id,assigned_to,crm_status,sale_amount,crm_sold_at,related_quote_id").eq("crm_status","vendue").is("related_quote_id",null).not("assigned_to","is",null).limit(10000);
+  if(wError)throw wError;
+  const first=new Date();const monthStart=`${first.getFullYear()}-${String(first.getMonth()+1).padStart(2,"0")}-01`;
+  const allowed=actor.role==="manager"?STAFF_SLOTS:[actor.role];
+  return allowed.map(slot=>{
+    const settings=(staff||[]).find(x=>x.slot===slot);
+    const start=settings?.work_start_date||monthStart;
+    const goal=Number(settings?.monthly_target||0);
+    const selectedFrom=from||monthStart;
+    const selectedTo=to||new Date().toISOString().slice(0,10);
+    const periods=[{name:"monthly",from:monthStart,to:selectedTo},{name:"since_start",from:start,to:selectedTo},{name:"filtered",from:selectedFrom,to:selectedTo}];
+    const totals={};
+    for(const period of periods) {
+      const matchDate=d=>d && String(d).slice(0,10)>=period.from && String(d).slice(0,10)<=period.to;
+      const fromQuotes=(quotes||[]).filter(q=>q.assigned_to===slot&&matchDate(q.sale_date)).reduce((a,q)=>a+Number(q.sale_amount||0),0);
+      const fromChat=(waSales||[]).filter(q=>q.assigned_to===slot&&matchDate(q.crm_sold_at)).reduce((a,q)=>a+Number(q.sale_amount||0),0);
+      totals[period.name]=Math.round((fromQuotes+fromChat)*100)/100;
+    }
+    return {slot,name:settings?.display_name||slot,work_start_date:settings?.work_start_date||null,monthly_target:goal,totals,progress:goal>0?Math.round(totals.monthly/goal*100):null};
+  });
+}
+export default async function handler(req,res) {
+  res.setHeader("Cache-Control","no-store");
+  if(!["GET","POST"].includes(req.method))return bad(res,"Méthode non autorisée",405);
+  const actor=await getCrmActor(req);
+  if(!actor)return bad(res,"Accès non autorisé",401);
+  try {
+    if(req.method==="GET") {
+      const {id,from,to,action}=req.query||{};
+      if((from && !validDay(from))||(to && !validDay(to))||(from&&to&&from>to))return bad(res,"Période invalide");
+      if(action==="metrics")return res.status(200).json({success:true,metrics:await metrics(actor,from,to)});
+      if(id) {
+        if(!idOk(id))return bad(res,"Commande inconnue");
+        const {data:q,error}=await db.from("quote_requests").select("*").eq("id",Number(id)).maybeSingle();
+        if(error)throw error;
+        if(!q||!managerOrOwner(actor,q.assigned_to))return bad(res,"Commande non autorisée",403);
+        const {data:h,error:he}=await db.from("quote_crm_history").select("*").eq("quote_id",q.id).order("created_at",{ascending:false}).limit(40);
+        if(he)throw he;
+        return res.status(200).json({success:true,quote:safeQuote(q),history:h||[]});
+      }
+      let q=db.from("quote_requests").select("*").order("created_at",{ascending:false}).limit(1000);
+      if(actor.role!=="manager")q=q.eq("assigned_to",actor.role);
+      if(from)q=q.gte("created_at",from+"T00:00:00");
+      if(to)q=q.lte("created_at",to+"T23:59:59.999");
+      const {data,error}=await q;
+      if(error)throw error;
+      return res.status(200).json({success:true,orders:(data||[]).map(safeQuote)});
+    }
+    const {action,id}=req.body||{};
+    if(action==="create") {
+      const {name,phone,city,product_name,total_price,source,source_detail,note}=req.body||{};
+      if(!cleanText(name,150)||!validPhone(phone)||!cleanText(product_name,200))return bad(res,"Nom, téléphone marocain et produit sont obligatoires");
+      if(!LEAD_SOURCES.includes(source)||source==="site")return bad(res,"Sélectionnez une source réelle du contact");
+      const amount=total_price===""||total_price==null?null:Number(total_price);
+      if(amount!==null && (!Number.isFinite(amount)||amount<0||amount>100000000))return bad(res,"Montant estimé invalide");
+      const now=new Date().toISOString();
+      const payload={name:cleanText(name,150),client_name:cleanText(name,150),phone:normalizePhone(phone),
+        city:cleanText(city,100)||null,product_name:cleanText(product_name,200),total_price:amount,
+        description:cleanText(note,1500)||null,crm_note:cleanText(note,1500)||null,
+        crm_source:source,crm_source_detail:cleanText(source_detail,250)||null,crm_status:"nouveau",
+        assigned_to:actor.role==="manager"?null:actor.role,
+        crm_assigned_at:actor.role==="manager"?null:now,crm_assigned_by:actor.role,
+        crm_created_by:actor.label||actor.role,marketing_consent:false,status:"new"};
+      const {data,error}=await db.from("quote_requests").insert(payload).select("id").single();
+      if(error)throw error;
+      return res.status(200).json({success:true,id:data.id});
+    }
+    if(action==="update") {
+      if(!idOk(id))return bad(res,"Identifiant invalide");
+      const {data:old,error:e}=await db.from("quote_requests").select("*").eq("id",Number(id)).maybeSingle();
+      if(e)throw e;
+      if(!old||!managerOrOwner(actor,old.assigned_to))return bad(res,"Accès refusé",403);
+      const {status,assigned_to:assignee,follow_up_date:date,rejection_reason:reason,rejection_other:other,note,sale_amount:amount}=req.body;
+      if(!CRM_STATUS.includes(status))return bad(res,"Statut invalide");
+      const owner=actor.role==="manager"?(assignee||null):actor.role;
+      if(!permittedOwner(owner))return bad(res,"Responsable inconnu");
+      if(status==="reportee"&&(!validDay(date)||date<timezoneDay()))return bad(res,"Date de rappel invalide");
+      const rejecting=["pas_interesse","annulee","commande_faute"].includes(status);
+      if(rejecting && !REJECTION_REASONS.includes(reason))return bad(res,"Indiquez le motif de refus");
+      if(rejecting&&reason==="autre"&&!cleanText(other,250))return bad(res,"Précisez le motif");
+      if(status==="vendue"&&!owner)return bad(res,"Attribuez le responsable avant de confirmer la vente");
+      if(status==="vendue"&&!moneyOk(amount))return bad(res,"Montant réel de vente requis");
+      if(status==="vendue"&&!old.converted_to_sale&&!req.body.confirm_sale)return bad(res,"Confirmation explicite de la vente requise",409);
+      const now=new Date().toISOString();
+      const patch={
+        assigned_to:owner,crm_assigned_at:owner&&owner!==old.assigned_to?now:owner?old.crm_assigned_at:null,
+        crm_assigned_by:owner!==old.assigned_to?actor.label:old.crm_assigned_by,
+        crm_status:status,crm_status_updated_at:now,
+        crm_follow_up_date:status==="reportee"?date:null,
+        crm_rejection_reason:rejecting?reason:null,crm_rejection_other:rejecting&&reason==="autre"?cleanText(other,250):null,
+        crm_note:cleanText(note,1500)||null,
+      };
+      if(status==="vendue") {
+        patch.status="sold";patch.converted_to_sale=true;patch.sale_amount=Number(amount);patch.sale_date=old.sale_date||now;
+      } else if(old.converted_to_sale) {
+        // Never silently erase a recorded sale. Manager correction requires a separate audited workflow.
+        if(status!=="vendue")return bad(res,"Vente déjà enregistrée. Corrigez-la uniquement avec le directeur.",409);
+      }
+      const {data:saved,error:saveError}=await db.from("quote_requests").update(patch).eq("id",old.id)
+        .select("*").single();
+      if(saveError)throw saveError;
+      await db.from("quote_crm_history").insert({quote_id:old.id,old_status:old.crm_status,new_status:status,old_assigned_to:old.assigned_to,
+        new_assigned_to:owner,follow_up_date:patch.crm_follow_up_date,rejection_reason:patch.crm_rejection_reason,
+        note:patch.crm_note,changed_by:actor.label||actor.role});
+      let meta={meta:"non_applicable"};
+      if(status==="vendue") {
+        try{meta=await trackedPurchase(saved,Number(amount));}
+        catch(error){console.error("TRACKING PURCHASE",error);meta={meta:"erreur",metaWarning:"Vente enregistrée, suivi Meta non disponible."};}
+      }
+      return res.status(200).json({success:true,quote:safeQuote(saved),...meta});
+    }
+    return bad(res,"Action inconnue");
+  }catch(error){console.error("ADMIN SALES ERROR",error);return bad(res,"Erreur du serveur",500);}
+}
