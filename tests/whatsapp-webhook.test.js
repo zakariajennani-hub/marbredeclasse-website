@@ -49,12 +49,15 @@ test("Order webhook sends the accurate summary followed by approved product medi
     await handler(req, res);
     assert.equal(res.code, 200);
     assert.equal(res.data?.ok, true);
-    assert.equal(calls.length, 2);
+    assert.equal(calls.length, 4);
     assert.equal(calls[0].type, "text");
     assert.match(calls[0].text.body, /#104/);
     assert.match(calls[0].text.body, /678 DH/);
     assert.match(calls[0].text.body, /Virement instantané/);
     assert.equal(calls[1].type, "image");
-    assert.match(calls[1].image.link, /andromeda\/gallery\/1\.jpeg/);
+    assert.match(calls[1].image.link, /andromeda-chair-20261214\.jpg/);
+    assert.equal(calls[2].type, "image");
+    assert.equal(calls[3].type, "video");
+    assert.match(calls[3].video.link, /table-6chairs-20261214\.mp4/);
   } finally { globalThis.fetch = previous; }
 });
