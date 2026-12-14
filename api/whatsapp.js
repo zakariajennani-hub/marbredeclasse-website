@@ -67,14 +67,14 @@ export default async function handler(req, res) {
       } else if (quote && requestedMedia(text)) {
         const page = productPageUrl(quote.order_data || {});
         if (media.length) {
-          reply = `ها هي الوسائط المؤكدة المتوفرة لمنتوجك رقم #${quote.id}. ${page ? "\nويمكنك الاطلاع على صفحة المنتج: " + page : ""}`;
+          reply = `Voici les photos et vidéos réelles disponibles pour votre commande N°${quote.id}.${page ? "\nPage du produit : " + page : ""}`;
         } else {
-          reply = `بالنسبة لمنتوجك رقم #${quote.id}، ما عنديش دابا صور حقيقية أو فيديو مصادق عليهم للإرسال الآلي. نخلي الفريق يزودك بالمواد الأصلية، وما غاديش نرسل لك صور منتوج آخر. ${page ? "\nصفحة المنتج: " + page : ""}`;
+          reply = `Nous ne disposons pas encore de photos ou vidéos authentiques approuvées pour votre commande N°${quote.id}. Notre équipe pourra vous transmettre les visuels correspondants.${page ? "\nPage du produit : " + page : ""}`;
         }
       } else if (!text) {
         reply = quote
-          ? `مرحبا بك! طلبك رقم #${quote.id} موجود عندنا. كيفاش نقدر نعاونك؟`
-          : "مرحباً بك في MARBRE DE CLASSE. مرحبا بأي استفسار عندك حول الرخام، الكراسي أو الطاولات.";
+          ? `Bonjour ! Votre commande N°${quote.id} est enregistrée. Comment pouvons-nous vous aider ?`
+          : "Bonjour et bienvenue chez MARBRE DE CLASSE. Comment pouvons-nous vous aider avec nos marbres, chaises et tables ?";
       } else {
         reply = await getAiReply({
           userMessage: text,
@@ -119,10 +119,12 @@ async function getAiReply({ userMessage, history, conversation, clientName, quot
     console.log("CALLING OPENAI");
 
     const historyText = history
-      .map((m) => `${m.role === "user" ? "العميل" : "المساعد"}: ${m.message}`)
+      .map((m) => `${m.role === "user" ? "Client" : "Assistant"}: ${m.message}`)
       .join("\n");
 
     const systemPrompt = `
+INSTRUCTION PRIORITAIRE : Réponds exclusivement en français, même lorsque le client utilise l’arabe ou la darija. Présente tous les montants en chiffres occidentaux avec le format 4 358 DH, sans inverser les chiffres. Utilise uniquement les sous-totaux, frais de livraison et totaux calculés à partir des informations de commande vérifiées. Ne recalcule pas librement les montants.
+
 أنت مساعد واتساب رسمي لشركة MARBRE DE CLASSE في المغرب.
 
 مهمتك أن تتصرف كمستشار مبيعات محترف للرخام، وليس مجرد بوت.
@@ -152,8 +154,8 @@ async function getAiReply({ userMessage, history, conversation, clientName, quot
 قواعد مهمة:
 - تذكر سياق المحادثة السابق ولا تبدأ من الصفر.
 - لا تكرر سؤالاً أجاب عنه العميل سابقاً.
-- رد بالعربية أو الدارجة المغربية حسب أسلوب العميل.
-- كن مختصراً، ودوداً، واحترافياً.
+- أجب بالفرنسية فقط مهما كانت لغة العميل، ولا تستخدم العربية أو الدارجة في الرد.
+- كن مختصراً، ودوداً، واحترافياً. جميع الأسعار بأرقام غربية وصيغة مثل 4 358 DH دون عكس الأرقام.
 - إذا أعطى العميل قياسات، احسب المساحة إن أمكن: الطول × العرض.
 - لا تعط سعراً نهائياً إلا إذا توفرت: نوع الرخام، القياسات، المدينة، وهل يريد التوصيل أو التركيب.
 - إذا كانت المعلومات ناقصة، اسأل فقط عن الناقص.
@@ -215,7 +217,7 @@ ${userMessage}
 }
 
 function fallbackReply() {
-  return "مرحباً بك في Marbre de Classe. أرسل لنا نوع الرخام، القياسات، والمدينة لنساعدك في إعداد عرض السعر.";
+  return "Bonjour chez MARBRE DE CLASSE. Merci de préciser le matériau, les dimensions et votre ville afin de préparer votre devis.";
 }
 
 async function sendWhatsAppMessage(to, message) {
@@ -258,8 +260,8 @@ async function sendWhatsAppMessage(to, message) {
 
 async function sendWhatsAppMedia(to, item) {
   const media = item.type === "video"
-    ? { link: item.url, caption: "فيديو المنتج" }
-    : { link: item.url, caption: "صور المنتج المعتمدة" };
+    ? { link: item.url, caption: "Vidéo réelle du produit" }
+    : { link: item.url, caption: "Photos réelles du produit" };
   const response = await fetch(
     `https://graph.facebook.com/v23.0/${process.env.WHATSAPP_PHONE_NUMBER_ID}/messages`,
     {
