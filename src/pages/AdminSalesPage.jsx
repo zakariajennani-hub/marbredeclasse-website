@@ -84,16 +84,16 @@ export default function AdminSalesPage(){
       if(mode==="admin"){
         const response=await fetch("/api/admin-login",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({token:loginPassword})});
         const d=await response.json();if(!response.ok||!d.success)throw Error(d.message||"Code incorrect");
-        localStorage.setItem(ADMIN_KEY,loginPassword);setAdmin(loginPassword);setDateBasis("received");
+        localStorage.setItem(ADMIN_KEY,loginPassword);sessionStorage.removeItem(STAFF_KEY);setStaff(null);setAdmin(loginPassword);setDateBasis("received");window.dispatchEvent(new Event("marbre-staff-auth"));
       }else{
         const response=await fetch("/api/whatsapp-staff-auth",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"login",email,password:loginPassword})});
         const d=await response.json();if(!response.ok||!d.success)throw Error(d.message||"Identifiants incorrects");
-        const session={token:d.token,expires_at:d.expires_at,staff:d.staff};sessionStorage.setItem(STAFF_KEY,JSON.stringify(session));setStaff(session);setDateBasis("assigned");
+        const session={token:d.token,expires_at:d.expires_at,staff:d.staff};sessionStorage.setItem(STAFF_KEY,JSON.stringify(session));localStorage.removeItem(ADMIN_KEY);setAdmin("");setStaff(session);setDateBasis("assigned");window.dispatchEvent(new Event("marbre-staff-auth"));
       }
       setLoginPassword("");
     }catch(e){setError(e.message);}
   }
-  function logout(){localStorage.removeItem(ADMIN_KEY);sessionStorage.removeItem(STAFF_KEY);setAdmin("");setStaff(null);setChosen(null);setOrders([]);}
+  function logout(){localStorage.removeItem(ADMIN_KEY);sessionStorage.removeItem(STAFF_KEY);setAdmin("");setStaff(null);setChosen(null);setOrders([]);window.dispatchEvent(new Event("marbre-staff-auth"));}
   async function choose(q){
     setError("");setNotice("");
     try{
