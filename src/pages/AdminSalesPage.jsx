@@ -6,7 +6,7 @@ import "./AdminSalesPage.css";
 
 const ADMIN_KEY="marbre_admin_token",STAFF_KEY="marbre_staff_access";
 const STATUS=[["nouveau","Nouveau"],["interesse","Intéressé"],["pas_interesse","Pas intéressé"],["a_rappeler","À rappeler"],["pas_reponse","Pas de réponse"],["reportee","Reportée"],["confirmee","Confirmée"],["vendue","Vendue"],["annulee","Annulée"],["commande_faute","Commande erronée"],["doublon","Doublon"],["en_attente","En attente"],["en_production","En production"],["livree","Livrée"]];
-const SOURCES=[["site","Site web"],["recommandation","Recommandation d’un client"],["instagram_story","Story Instagram"],["instagram_dm","Message Instagram"],["whatsapp","WhatsApp"],["telephone","Appel téléphonique"],["showroom","Showroom"],["autre","Autre"]];
+const SOURCES=[["telegram","Telegram — marbredeclasse.shop"],["site","Site web"],["recommandation","Recommandation d’un client"],["instagram_story","Story Instagram"],["instagram_dm","Message Instagram"],["whatsapp","WhatsApp"],["telephone","Appel téléphonique"],["showroom","Showroom"],["autre","Autre"]];
 const OWNERS=[["","Non attribué"],["manager","Directeur"],["vendeuse_1","Vendeuse 1"],["vendeuse_2","Vendeuse 2"],["vendeuse_3","Vendeuse 3"],["vendeuse_4","Vendeuse 4"]];
 const REASONS=[["prix","Prix trop élevé"],["livraison","Délai de livraison"],["couleur","Couleur non disponible"],["personnalisation","Personnalisation de la commande"],["autre","Autre raison"]];
 const today=()=>new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10);
