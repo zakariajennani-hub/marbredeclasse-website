@@ -149,11 +149,14 @@ export default function AdminWhatsAppPage() {
         sessionStorage.setItem(STAFF_KEY,JSON.stringify(session));setStaffSession(session);
       }
       setPassword("");
+      if(loginMode==="staff"){localStorage.removeItem(KEY);setAdminToken("");}else{sessionStorage.removeItem(STAFF_KEY);setStaffSession(null);}
+      window.dispatchEvent(new Event("marbre-staff-auth"));
     }catch(e){setError(e.message);}
   }
   function logout(){
     localStorage.removeItem(ADMIN_KEY);sessionStorage.removeItem(STAFF_KEY);
     setAdminToken("");setStaffSession(null);setSelected("");setConversations([]);
+    window.dispatchEvent(new Event("marbre-staff-auth"));
   }
   async function perform(action,message) {
     if(!selected||busy)return;
@@ -259,16 +262,6 @@ export default function AdminWhatsAppPage() {
         </form>
         <div className="wa-team-list">{team.map(s=><div key={s.slot}><strong>{ownerLabel(s.slot)}</strong><span>{s.display_name} · {s.email}</span><button type="button" disabled={busy} onClick={()=>staffRequest(s.active?"disable":"enable",{slot:s.slot})}>{s.active?"Désactiver":"Réactiver"}</button></div>)}</div>
       </section>}
-      {!isManager&&<section className="wa-staff-password">
-        <details><summary>Changer mon mot de passe</summary>
-          <form onSubmit={e=>{e.preventDefault();staffRequest("change_password",{password:changePassword});}}>
-            <input type="password" minLength={12} required placeholder="Nouveau mot de passe (12 caractères minimum)" value={changePassword} onChange={e=>setChangePassword(e.target.value)}/>
-            <button type="submit" disabled={busy}>Modifier</button>
-          </form>
-        </details>
-      </section>}
-
-      <SalesAlerts headers={headers} role={currentRole} />
       <div className="wa-kpis">
         <div><small>Conversations visibles</small><strong>{conversations.length}</strong></div>
         <div><small>Intéressés</small><strong>{count("interesse")}</strong></div>
