@@ -1,118 +1,202 @@
 import { createClient } from "@supabase/supabase-js";
+import crypto from "node:crypto";
 
 const supabase = createClient(
   process.env.SUPABASE_URL,
   process.env.SUPABASE_SERVICE_ROLE_KEY
 );
 
+const clean = (value, max = 500) =>
+  typeof value === "string" ? value.trim().slice(0, max) : "";
+
+const hash = (value) =>
+  crypto.createHash("sha256").update(String(value).trim().toLowerCase()).digest("hex");
+
+const normalizePhone = (phone) => {
+  let digits = String(phone || "").replace(/\D/g, "");
+  if (digits.startsWith("00")) digits = digits.slice(2);
+  if (digits.startsWith("0")) digits = "212" + digits.slice(1);
+  if (!digits.startsWith("212") && digits.length === 9) digits = "212" + digits;
+  return digits;
+};
+
+const getCustomerIp = (req) => {
+  const forwarded = req.headers["x-forwarded-for"];
+  const first = Array.isArray(forwarded) ? forwarded[0] : forwarded;
+  const ip = (first || req.headers["x-real-ip"] || "").split(",")[0].trim();
+  return ip || null;
+};
+
+const buildFbc = ({ fbc, fbclid }) => {
+  if (typeof fbc === "string" && /^fb\.1\.\d{13}\..+/.test(fbc)) return fbc;
+  if (!fbclid) return null;
+  return `fb.1.${Date.now()}.${fbclid}`;
+};
+
+async function sendMetaLead({ quote, eventId, consent }) {
+  if (!consent) return { skipped: true, reason: "No marketing consent" };
+  const pixelId = process.env.META_PIXEL_ID;
+  const accessToken = process.env.META_ACCESS_TOKEN;
+  if (!pixelId || !accessToken) return { skipped: true, reason: "Meta not configured" };
+
+  const phone = normalizePhone(quote.phone);
+  const user_data = {
+    external_id: hash(`quote-${quote.id}`),
+    ...(phone ? { ph: [hash(phone)] } : {}),
+    ...(quote.fbp ? { fbp: quote.fbp } : {}),
+    ...(quote.fbc ? { fbc: quote.fbc } : {}),
+    ...(quote.client_ip ? { client_ip_address: quote.client_ip } : {}),
+    ...(quote.client_user_agent ? { client_user_agent: quote.client_user_agent } : {}),
+  };
+
+  const payload = {
+    data: [{
+      event_name: "Lead",
+      event_time: Math.floor(Date.now() / 1000),
+      event_id: eventId,
+      action_source: "website",
+      event_source_url: quote.landing_page || "https://www.marbredeclasse.com/devis",
+      user_data,
+      custom_data: {
+        currency: "MAD",
+        value: Number(quote.total_price || 0),
+        content_name: quote.product_name || "Demande de devis",
+        content_category: quote.product_category || "quote",
+      },
+    }],
+  };
+
+  if (process.env.META_TEST_EVENT_CODE) {
+    payload.test_event_code = process.env.META_TEST_EVENT_CODE;
+  }
+
+  const response = await fetch(
+    `https://graph.facebook.com/v23.0/${encodeURIComponent(pixelId)}/events`,
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(6000),
+    }
+  );
+
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok || data.error || data.events_received === 0) {
+    throw new Error(`Meta CAPI returned HTTP ${response.status}: ${JSON.stringify(data).slice(0, 1000)}`);
+  }
+
+  return { sent: true };
+}
+
 export default async function handler(req, res) {
   if (req.method !== "POST") {
-    return res.status(405).json({
-      success: false,
-      message: "Method not allowed",
-    });
+    res.setHeader("Allow", "POST");
+    return res.status(405).json({ success: false, error: "Method not allowed" });
   }
 
   try {
-    const {
-      client_name,
-      phone,
-      city,
-      address,
-      note,
+    const body = req.body || {};
+    const clientName = clean(body.client_name, 180);
+    const phone = clean(body.phone, 40);
+    const city = clean(body.city, 160);
+    const totalPrice = Number(body.total_price);
+    const productName = clean(body.product_name, 250);
+    const productId = clean(body.product_id, 200);
+    const productCategory = clean(body.product_category, 160);
+    const order = body.order_data;
 
-      product_id,
-      product_name,
-      product_category,
+    if (!clientName || !city || !/^\+?[0-9\s().-]{9,20}$/.test(phone) ||
+        !productName || !order || typeof order !== "object" || Array.isArray(order) ||
+        !Number.isFinite(totalPrice) || totalPrice < 0 || totalPrice > 100000000) {
+      return res.status(400).json({ success: false, error: "Données du devis invalides." });
+    }
 
-      order_data,
-      total_price,
+    // The chosen product and amount must agree with the order payload.
+    const expected = Number(
+      order.total ?? order.totalPrice ?? order.total_price ?? order.totals?.finalTotal
+    );
+    if (!Number.isFinite(expected) || Math.abs(expected - totalPrice) > 0.02 ||
+        (order.productName && order.productName !== productName)) {
+      return res.status(400).json({ success: false, error: "Incohérence du produit ou du prix." });
+    }
 
-      gclid,
-      gbraid,
-      wbraid,
-      fbclid,
+    const consent = body.marketing_consent === true;
+    const eventId = clean(body.meta_lead_event_id, 150) || crypto.randomUUID();
+    const metaData = {
+      fbp: consent ? clean(body.fbp, 250) || null : null,
+      fbc: consent ? buildFbc({ fbc: clean(body.fbc, 350), fbclid: clean(body.fbclid, 350) }) : null,
+      client_ip: consent ? getCustomerIp(req) : null,
+      client_user_agent: consent ? clean(req.headers["user-agent"], 1200) : null,
+      meta_lead_event_id: consent ? eventId : null,
+      marketing_consent: consent,
+    };
 
-      utm_source,
-      utm_medium,
-      utm_campaign,
-      utm_term,
-      utm_content,
-
-      landing_page,
-      referrer,
-
-      device_type,
-      browser,
-    } = req.body || {};
-
-    const { data, error } = await supabase
+    const { data: quote, error } = await supabase
       .from("quote_requests")
-      .insert([
-        {
-          name: client_name,
-          area: city,
-
-          client_name,
-          phone,
-          city,
-          address,
-          note,
-
-          product_id,
-          product_name,
-          product_category,
-
-          order_data,
-          total_price,
-
-          gclid,
-          gbraid,
-          wbraid,
-          fbclid,
-
-          utm_source,
-          utm_medium,
-          utm_campaign,
-          utm_term,
-          utm_content,
-
-          landing_page,
-          referrer,
-
-          device_type,
-          browser,
-
-          status: "new",
-        },
-      ])
-      .select()
+      .insert({
+        name: clientName,
+        area: city,
+        client_name: clientName,
+        phone,
+        city,
+        address: clean(body.address, 500),
+        note: clean(body.note, 2000),
+        product_id: productId,
+        product_name: productName,
+        product_category: productCategory,
+        order_data: order,
+        total_price: totalPrice,
+        gclid: consent ? clean(body.gclid, 300) : null,
+        gbraid: consent ? clean(body.gbraid, 300) : null,
+        wbraid: consent ? clean(body.wbraid, 300) : null,
+        fbclid: consent ? clean(body.fbclid, 350) : null,
+        utm_source: clean(body.utm_source, 150),
+        utm_medium: clean(body.utm_medium, 150),
+        utm_campaign: clean(body.utm_campaign, 250),
+        utm_term: clean(body.utm_term, 250),
+        utm_content: clean(body.utm_content, 250),
+        landing_page: clean(body.landing_page, 1500),
+        referrer: clean(body.referrer, 1500),
+        device_type: clean(body.device_type, 40),
+        browser: consent ? clean(body.browser, 1200) : null,
+        ...metaData,
+        status: "new",
+      })
+      .select("id,product_name,product_category,total_price,status")
       .single();
 
     if (error) {
-      console.error(
-        "SUPABASE SAVE QUOTE ERROR:",
-        error.code,
-        error.message,
-        error.details
-      );
-
-      return res.status(500).json({
-        success: false,
-        error: error.message,
-      });
+      console.error("SUPABASE SAVE QUOTE ERROR:", error.code, error.message);
+      return res.status(500).json({ success: false, error: "Erreur lors de l'enregistrement du devis." });
     }
 
-    return res.status(200).json({
-      success: true,
-      quote: data,
-    });
+    if (consent) {
+      try {
+        const trackingQuote = { ...quote, ...metaData, phone, landing_page: clean(body.landing_page, 1500) };
+        const result = await sendMetaLead({ quote: trackingQuote, eventId, consent });
+        if (result.sent) {
+          await supabase.from("quote_requests")
+            .update({ meta_lead_sent_at: new Date().toISOString(), meta_lead_error: null })
+            .eq("id", quote.id);
+        } else if (result.reason) {
+          await supabase.from("quote_requests")
+            .update({ meta_lead_error: result.reason })
+            .eq("id", quote.id);
+        }
+      } catch (trackingError) {
+        console.error("META LEAD CAPI ERROR:", trackingError.message);
+        await supabase.from("quote_requests")
+          .update({ meta_lead_error: String(trackingError.message).slice(0, 600) })
+          .eq("id", quote.id);
+      }
+    }
+
+    return res.status(200).json({ success: true, quote });
   } catch (err) {
     console.error("SAVE QUOTE API ERROR:", err);
-
-    return res.status(500).json({
-      success: false,
-      error: err.message,
-    });
+    return res.status(500).json({ success: false, error: "Erreur serveur." });
   }
 }
