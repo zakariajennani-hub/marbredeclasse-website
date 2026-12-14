@@ -1,3 +1,4 @@
+import { resolveQuote, formatOrderSummary, approvedProductMedia, requestedMedia, requestedSummary, productPageUrl, buildAiInstructions } from "../lib/whatsappSales.js";
 const SUPABASE_URL = process.env.SUPABASE_URL;
 const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
@@ -26,7 +27,7 @@ export default async function handler(req, res) {
       const contact = value?.contacts?.[0];
 
       if (status && !message) {
-        console.log("STATUS UPDATE ONLY:", JSON.stringify(status, null, 2));
+        console.log("WHATSAPP STATUS UPDATE ONLY");
         return res.status(200).json({ ok: true, type: "status" });
       }
 
@@ -45,45 +46,60 @@ export default async function handler(req, res) {
         message?.interactive?.list_reply?.title ||
         "";
 
-      console.log("FROM:", from);
-      console.log("CLIENT NAME:", clientName);
-      console.log("MESSAGE TYPE:", message.type);
-      console.log("TEXT:", text);
+      console.log("WHATSAPP INCOMING TYPE:", message.type);
 
       if (!from) {
         console.log("NO SENDER FOUND");
         return res.status(200).json({ ok: true, type: "no_sender" });
       }
 
+      // Resolve only the quote belonging to this sender; never reveal an order by ID alone.
+      const quote = await resolveQuote(from, text);
       await upsertConversation(from, clientName);
-      await saveMessage(from, "user", text || "[رسالة غير نصية]");
-
       const history = await getConversationHistory(from, 20);
       const conversation = await getConversation(from);
+      await saveMessage(from, "user", text || "[رسالة غير نصية]");
 
+      const media = quote ? approvedProductMedia(quote.order_data || {}) : [];
       let reply;
-
-      if (!text) {
-        reply =
-          "مرحباً بك في Marbre de Classe. من فضلك أرسل طلبك كتابة: نوع الرخام، القياسات، والمدينة.";
+      if (quote && requestedSummary(text)) {
+        reply = formatOrderSummary(quote);
+      } else if (quote && requestedMedia(text)) {
+        const page = productPageUrl(quote.order_data || {});
+        if (media.length) {
+          reply = `ها هي الوسائط المؤكدة المتوفرة لمنتوجك رقم #${quote.id}. ${page ? "\nويمكنك الاطلاع على صفحة المنتج: " + page : ""}`;
+        } else {
+          reply = `بالنسبة لمنتوجك رقم #${quote.id}، ما عنديش دابا صور حقيقية أو فيديو مصادق عليهم للإرسال الآلي. نخلي الفريق يزودك بالمواد الأصلية، وما غاديش نرسل لك صور منتوج آخر. ${page ? "\nصفحة المنتج: " + page : ""}`;
+        }
+      } else if (!text) {
+        reply = quote
+          ? `مرحبا بك! طلبك رقم #${quote.id} موجود عندنا. كيفاش نقدر نعاونك؟`
+          : "مرحباً بك في MARBRE DE CLASSE. مرحبا بأي استفسار عندك حول الرخام، الكراسي أو الطاولات.";
       } else {
         reply = await getAiReply({
           userMessage: text,
           history,
           conversation,
           clientName,
+          quote,
         });
       }
 
-      console.log("AI REPLY:", reply);
-
+      // Never mark an outgoing message delivered before Meta accepts it.
+      await sendWhatsAppMessage(from, reply);
       await saveMessage(from, "assistant", reply);
-      await updateConversationFromText(from, text, reply);
 
-      const sent = await sendWhatsAppMessage(from, reply);
-
-      console.log("WHATSAPP SEND RESULT:", JSON.stringify(sent, null, 2));
-      console.log("MESSAGE SENT SUCCESSFULLY");
+      if (quote && (requestedSummary(text) || requestedMedia(text))) {
+        for (const entry of media) {
+          try {
+            await sendWhatsAppMedia(from, entry);
+          } catch (mediaError) {
+            console.error("WHATSAPP MEDIA ERROR:", mediaError.message);
+          }
+        }
+      }
+      await updateConversationFromText(from, text, "");
+      console.log("WHATSAPP REPLY ACCEPTED BY META");
 
       return res.status(200).json({ ok: true, type: "message" });
     } catch (error) {
@@ -98,7 +114,7 @@ export default async function handler(req, res) {
   return res.status(405).send("Method not allowed");
 }
 
-async function getAiReply({ userMessage, history, conversation, clientName }) {
+async function getAiReply({ userMessage, history, conversation, clientName, quote }) {
   try {
     console.log("CALLING OPENAI");
 
@@ -142,8 +158,13 @@ async function getAiReply({ userMessage, history, conversation, clientName }) {
 - لا تعط سعراً نهائياً إلا إذا توفرت: نوع الرخام، القياسات، المدينة، وهل يريد التوصيل أو التركيب.
 - إذا كانت المعلومات ناقصة، اسأل فقط عن الناقص.
 - إذا اكتملت المعلومات، قل إنك تستطيع إعداد طلب devis مبدئي وأن الفريق سيراجعه.
-- لا تقل للعميل أنك ذكاء اصطناعي.
+- إذا سأل العميل عن هويتك أخبره بأنك مساعد واتساب الآلي الرسمي للشركة، ولا تنتحل صفة موظف بشري.
 - لا تذكر Supabase أو Vercel أو OpenAI.
+- قدم نفسك بصفتك مساعد الشركة الافتراضي إذا سئلت عن ذلك، ولا تدّع أنك موظف بشري.
+- لا تعد أبداً بإرسال صورة أو فيديو إلا إذا أرسلتهما فعلاً من مكتبة الشركة.
+- لا تخترع رقم حساب بنكي ولا مبلغ توصيل.
+
+${buildAiInstructions(quote)}
 `;
 
     const response = await fetch("https://api.openai.com/v1/responses", {
@@ -224,7 +245,8 @@ async function sendWhatsAppMessage(to, message) {
     const data = await response.json();
 
     if (!response.ok) {
-      console.error("WHATSAPP API ERROR:", JSON.stringify(data, null, 2));
+      console.error("WHATSAPP API ERROR:", response.status, JSON.stringify(data).slice(0, 500));
+      throw new Error(`WhatsApp send failed: HTTP ${response.status}`);
     }
 
     return data;
@@ -232,6 +254,34 @@ async function sendWhatsAppMessage(to, message) {
     console.error("SEND WHATSAPP ERROR:", error);
     throw error;
   }
+}
+
+async function sendWhatsAppMedia(to, item) {
+  const media = item.type === "video"
+    ? { link: item.url, caption: "فيديو المنتج" }
+    : { link: item.url, caption: "صور المنتج المعتمدة" };
+  const response = await fetch(
+    `https://graph.facebook.com/v23.0/${process.env.WHATSAPP_PHONE_NUMBER_ID}/messages`,
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${process.env.WHATSAPP_ACCESS_TOKEN}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        messaging_product: "whatsapp",
+        recipient_type: "individual",
+        to,
+        type: item.type,
+        [item.type]: media,
+      }),
+    }
+  );
+  if (!response.ok) {
+    const details = await response.text();
+    throw new Error(`Media send failed ${response.status}: ${details.slice(0, 250)}`);
+  }
+  return response.json();
 }
 
 async function supabaseRequest(path, options = {}) {
@@ -269,13 +319,12 @@ async function supabaseRequest(path, options = {}) {
 async function upsertConversation(waId, clientName) {
   console.log("UPSERT CONVERSATION");
 
-  const body = [
-    {
-      wa_id: waId,
-      client_name: clientName,
-      updated_at: new Date().toISOString(),
-    },
-  ];
+  const record = {
+    wa_id: waId,
+    updated_at: new Date().toISOString(),
+  };
+  if (clientName) record.client_name = clientName;
+  const body = [record];
 
   return supabaseRequest("whatsapp_conversations?on_conflict=wa_id", {
     method: "POST",
