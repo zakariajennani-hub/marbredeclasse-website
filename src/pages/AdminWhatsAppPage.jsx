@@ -50,6 +50,9 @@ export default function AdminWhatsAppPage() {
   const [filter,setFilter] = useState("all");
   const [ownerFilter,setOwnerFilter] = useState("all");
   const [dueOnly,setDueOnly] = useState(false);
+  const [receivedFrom,setReceivedFrom] = useState("");
+  const [receivedTo,setReceivedTo] = useState("");
+  const [dateBasis,setDateBasis] = useState("created_at");
   const [draft,setDraft] = useState("");
   const [busy,setBusy] = useState(false);
   const [error,setError] = useState("");
@@ -124,8 +127,10 @@ export default function AdminWhatsAppPage() {
     const matchesStatus=filter==="all"||c.crm_status===filter;
     const matchesOwner=ownerFilter==="all"|| (ownerFilter==="none"?!c.assigned_to:c.assigned_to===ownerFilter);
     const matchesDue=!dueOnly||(c.crm_status==="reportee"&&c.follow_up_date&&c.follow_up_date<=today);
-    return matchesText&&matchesStatus&&matchesOwner&&matchesDue;
-  }),[conversations,search,filter,ownerFilter,dueOnly,today]);
+    const date=String(c[dateBasis]||"").slice(0,10);
+    const matchesDates=(!receivedFrom||date>=receivedFrom)&&(!receivedTo||date<=receivedTo);
+    return matchesText&&matchesStatus&&matchesOwner&&matchesDue&&matchesDates;
+  }),[conversations,search,filter,ownerFilter,dueOnly,today,receivedFrom,receivedTo,dateBasis]);
 
   const count=(status)=>conversations.filter(c=>c.crm_status===status).length;
   async function login(e) {
@@ -285,6 +290,11 @@ export default function AdminWhatsAppPage() {
                 <option value="all">Toute l'équipe</option><option value="none">Non attribué</option>
                 {OWNERS.filter(([v])=>v).map(([v,n])=><option key={v} value={v}>{n}</option>)}
               </select>}
+            </div>
+            <div className="wa-filters wa-filter-dates">
+              <select aria-label="Type de date" value={dateBasis} onChange={e=>setDateBasis(e.target.value)}><option value="created_at">Date de réception</option><option value="crm_assigned_at">Date d’attribution</option></select>
+              <input aria-label="Date du" type="date" value={receivedFrom} onChange={e=>setReceivedFrom(e.target.value)}/>
+              <input aria-label="Date au" type="date" min={receivedFrom||undefined} value={receivedTo} onChange={e=>setReceivedTo(e.target.value)}/>
             </div>
             <label className="wa-due-filter"><input type="checkbox" checked={dueOnly} onChange={e=>setDueOnly(e.target.checked)}/> Rappels en retard / aujourd'hui</label>
           </div>
