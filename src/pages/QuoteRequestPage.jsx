@@ -1,322 +1,179 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-
 import { trackLead, trackWhatsAppClick } from "../utils/analytics";
+import { readQuoteOrder } from "../utils/normalizeQuoteOrder";
 import buildWhatsAppMessage from "../utils/buildWhatsAppMessage";
-
 import "./QuoteRequestPage.css";
+
+const WA_NUMBER = "212715703927";
+const KEY = "marbre_last_quote_request";
+
+const createEventId = () =>
+  typeof crypto !== "undefined" && crypto.randomUUID
+    ? crypto.randomUUID()
+    : `lead-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+
+const getTracking = () => {
+  const params = new URLSearchParams(window.location.search);
+  const read = (key) => params.get(key) || localStorage.getItem(key) || "";
+  const cookie = (key) =>
+    document.cookie.split("; ").find((s) => s.startsWith(key + "="))?.slice(key.length + 1) || "";
+
+  return {
+    gclid: read("gclid"),
+    gbraid: read("gbraid"),
+    wbraid: read("wbraid"),
+    fbclid: read("fbclid"),
+    fbp: cookie("_fbp"),
+    fbc: cookie("_fbc"),
+    utm_source: read("utm_source"),
+    utm_medium: read("utm_medium"),
+    utm_campaign: read("utm_campaign"),
+    utm_term: read("utm_term"),
+    utm_content: read("utm_content"),
+    landing_page: localStorage.getItem("landing_page") || window.location.href,
+    referrer: localStorage.getItem("referrer") || document.referrer || "",
+    device_type: window.innerWidth < 768 ? "mobile" : window.innerWidth < 1024 ? "tablet" : "desktop",
+    browser: navigator.userAgent,
+  };
+};
 
 export default function QuoteRequestPage() {
   const navigate = useNavigate();
-
   const [client, setClient] = useState({
-    fullName: "",
-    phone: "",
-    city: "",
-    address: "",
-    note: "",
+    fullName: "", phone: "", city: "", address: "", note: "",
   });
-
   const [order, setOrder] = useState(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [formError, setFormError] = useState("");
+  const [waFallback, setWaFallback] = useState("");
+  const [marketingConsent, setMarketingConsent] = useState(false);
 
   useEffect(() => {
-    const vasqueOrder = localStorage.getItem("vasqueOrder");
-
-  if (vasqueOrder) {
-    try {
-      const vasque = JSON.parse(vasqueOrder);
-
-      setOrder({
-        orderType: "vasque",
-        productName: "Vasque sur mesure",
-        productId: "vasque-sur-mesure",
-        category: "vasques",
-        total: vasque.totalPrice,
-        ...vasque,
-      });
-
-      return;
-    } catch {
-      localStorage.removeItem("vasqueOrder");
-    }
-  }
-
-  const savedOrder = localStorage.getItem("marbre_devis_order");
-
-    if (savedOrder) {
-      try {
-        setOrder(JSON.parse(savedOrder));
-      } catch {
-        localStorage.removeItem("marbre_devis_order");
-      }
-    }
+    setOrder(readQuoteOrder());
   }, []);
 
-  const updateClient = (field, value) => {
+  const updateClient = (field, value) =>
     setClient((prev) => ({ ...prev, [field]: value }));
-  };
-
-  const isSurMesureOrder = order?.mode === "sur_mesure";
-  const isChairOrder = order?.orderType === "chair";
-  const isFabricatedTableOrder = order?.orderType === "fabricated-table";
-  const isVasqueOrder = order?.orderType === "vasque";
-
-  const getOrderValue = () => {
-    if (!order) return 0;
-
-    if (isVasqueOrder) {
-      return Number(order.total || 0);
-    }
-
-    if (isVasqueOrder) {
-      return "Vasque sur mesure";
-    }
-
-    if (isVasqueOrder) {
-      return "vasque-sur-mesure";
-    }
-
-    if (isVasqueOrder) {
-      return "vasques";
-    }
-
-    if (isChairOrder || isFabricatedTableOrder) {
-      return Number(order.total || 0);
-    }
-
-    if (isSurMesureOrder) {
-      return Number(order.totalPrice || 0);
-    }
-
-    return Number(order.totals?.finalTotal || 0);
-  };
-
-  const getProductName = () => {
-    if (!order) return "Demande de devis";
-
-    if (isChairOrder || isFabricatedTableOrder) {
-      return order.productName || "Table en travertin";
-    }
-
-    if (isSurMesureOrder) {
-      return order.productName || "Marbre sur mesure";
-    }
-
-    return order.product?.name || "Demande de devis";
-  };
-
-  const getProductId = () => {
-    if (!order) return "";
-
-    if (isChairOrder || isFabricatedTableOrder) {
-      return order.productId || "";
-    }
-
-    if (isSurMesureOrder) {
-      return order.productId || "";
-    }
-
-    return order.product?.id || "";
-  };
-
-  const getProductCategory = () => {
-    if (!order) return "";
-
-    if (isChairOrder || isFabricatedTableOrder) {
-      return order.category || "tables";
-    }
-
-    if (isSurMesureOrder) {
-      return order.category || "";
-    }
-
-    return order.product?.categoryLabel || order.product?.category || "";
-  };
-
-  const getLeadSource = () => {
-    if (isChairOrder) return "chair";
-    if (isFabricatedTableOrder) return "fabricated_table";
-    if (isFabricatedTableOrder) return "fabricated_table";
-    if (isSurMesureOrder) return "sur_mesure";
-    return "quote-success";
-  };
-
-  const getWhatsAppSource = () => {
-    if (isChairOrder) return "chair";
-    if (isFabricatedTableOrder) return "fabricated_table";
-    if (isSurMesureOrder) return "sur_mesure";
-    return "devis";
-  };
-
-  const getTrackingData = () => {
-    const params = new URLSearchParams(window.location.search);
-
-    return {
-      gclid: params.get("gclid") || localStorage.getItem("gclid") || "",
-      gbraid: params.get("gbraid") || localStorage.getItem("gbraid") || "",
-      wbraid: params.get("wbraid") || localStorage.getItem("wbraid") || "",
-      fbclid: params.get("fbclid") || localStorage.getItem("fbclid") || "",
-
-      utm_source:
-        params.get("utm_source") || localStorage.getItem("utm_source") || "",
-      utm_medium:
-        params.get("utm_medium") || localStorage.getItem("utm_medium") || "",
-      utm_campaign:
-        params.get("utm_campaign") ||
-        localStorage.getItem("utm_campaign") ||
-        "",
-      utm_term:
-        params.get("utm_term") || localStorage.getItem("utm_term") || "",
-      utm_content:
-        params.get("utm_content") || localStorage.getItem("utm_content") || "",
-
-      landing_page: window.location.href,
-      referrer: document.referrer,
-
-      device_type:
-        window.innerWidth < 768
-          ? "mobile"
-          : window.innerWidth < 1024
-          ? "tablet"
-          : "desktop",
-
-      browser: navigator.userAgent,
-    };
-  };
 
   const handleWhatsAppQuoteClick = async () => {
+    if (isSubmitting) return;
+
     if (!order) {
       setFormError("Aucune configuration trouvée.");
       return;
     }
 
-    if (!client.fullName || !client.phone || !client.city) {
-      setFormError(
-        "Veuillez remplir au minimum le nom, le téléphone et la ville."
-      );
+    const fullName = client.fullName.trim();
+    const phone = client.phone.trim();
+    const city = client.city.trim();
+    if (!fullName || !city || !/^\\+?[0-9\\s().-]{9,20}$/.test(phone)) {
+      setFormError("Veuillez indiquer votre nom, un numéro de téléphone valide et votre ville.");
+      return;
+    }
+
+    const total = Number(order.total);
+    if (!Number.isFinite(total) || total < 0 || !order.productName) {
+      setFormError("Le devis contient des informations invalides. Veuillez recommencer.");
       return;
     }
 
     setFormError("");
+    setWaFallback("");
     setIsSubmitting(true);
 
-    const realValue = getOrderValue();
-    const tracking = getTrackingData();
+    const normalizedClient = { ...client, fullName, phone, city };
+    const tracking = getTracking();
+    const eventId = createEventId();
+
+    // Open a blank tab during the user gesture, before awaiting the API.
+    // This avoids mobile popup blockers when the save operation is slow.
+    const whatsappWindow = window.open("", "_blank");
+    if (whatsappWindow) {
+      whatsappWindow.opener = null;
+      whatsappWindow.document.title = "MARBRE DE CLASSE - WhatsApp";
+      whatsappWindow.document.body.textContent = "Préparation de votre demande WhatsApp...";
+    }
 
     try {
       const response = await fetch("/api/save-quote", {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          client_name: client.fullName,
-          phone: client.phone,
-          city: client.city,
-          address: client.address,
-          note: client.note,
-
-          product_id: getProductId(),
-          product_name: getProductName(),
-          product_category: getProductCategory(),
-
+          client_name: fullName,
+          phone,
+          city,
+          address: client.address.trim(),
+          note: client.note.trim(),
+          product_id: order.productId,
+          product_name: order.productName,
+          product_category: order.category,
           order_data: order,
-          total_price: realValue,
-
-          gclid: tracking.gclid,
-          gbraid: tracking.gbraid,
-          wbraid: tracking.wbraid,
-          fbclid: tracking.fbclid,
-
-          utm_source: tracking.utm_source,
-          utm_medium: tracking.utm_medium,
-          utm_campaign: tracking.utm_campaign,
-          utm_term: tracking.utm_term,
-          utm_content: tracking.utm_content,
-
-          landing_page: tracking.landing_page,
-          referrer: tracking.referrer,
-
-          device_type: tracking.device_type,
-          browser: tracking.browser,
+          total_price: total,
+          ...tracking,
+          meta_lead_event_id: eventId,
+          marketing_consent: marketingConsent,
         }),
       });
 
-      const result = await response.json();
-
-      if (!response.ok || !result.success) {
-        throw new Error(result.error || "Erreur lors de l'enregistrement.");
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok || !result.success || !result.quote?.id) {
+        throw new Error(result.error || "La demande n'a pas pu être enregistrée.");
       }
 
-      const quoteId = result.quote?.id;
-
+      const quoteId = result.quote.id;
       const message = buildWhatsAppMessage({
         order,
-        client,
+        client: normalizedClient,
         quoteId,
       });
+      const whatsappLink = `https://wa.me/${WA_NUMBER}?text=${encodeURIComponent(message)}`;
 
-      const whatsappLink = `https://wa.me/212715703927?text=${encodeURIComponent(
-        message
-      )}`;
+      localStorage.setItem(KEY, JSON.stringify({
+        quoteId,
+        client: normalizedClient,
+        order,
+        totalPrice: total,
+        whatsappLink,
+        savedAt: new Date().toISOString(),
+      }));
+      localStorage.removeItem("vasqueOrder");
 
-      trackLead({
-        source: getLeadSource(),
-        value: realValue,
-        city: client.city,
-        productName: getProductName(),
-        fullName: client.fullName,
-        phone: client.phone,
-        category: getProductCategory(),
-        productId: getProductId(),
-      });
+      if (marketingConsent) {
+        trackLead({
+          source: order.orderType || "devis",
+          value: total,
+          city,
+          productName: order.productName,
+          fullName,
+          phone,
+          eventId,
+        });
+      }
 
       trackWhatsAppClick({
-        source: getWhatsAppSource(),
-        productName: getProductName(),
-        value: realValue,
-        city: client.city,
-        category: getProductCategory(),
-        productId: getProductId(),
+        source: order.orderType || "devis",
+        productName: order.productName,
+        value: total,
+        city,
       });
 
-      localStorage.setItem(
-        "marbre_last_quote_request",
-        JSON.stringify({
-          quoteId,
-          client,
-          order,
-          totalPrice: realValue,
-        })
-      );
-
-      await new Promise((resolve) => setTimeout(resolve, 800));
-
-      window.open(whatsappLink, "_blank", "noopener,noreferrer");
-
+      if (whatsappWindow && !whatsappWindow.closed) {
+        whatsappWindow.location.replace(whatsappLink);
+      } else {
+        setWaFallback(whatsappLink);
+      }
       navigate("/devis-success");
     } catch (error) {
-      console.error("QUOTE SUBMIT ERROR:", error);
+      if (whatsappWindow && !whatsappWindow.closed) whatsappWindow.close();
 
       const fallbackMessage = buildWhatsAppMessage({
-        order,
-        client,
-        quoteId: "LOCAL",
+        order, client: normalizedClient, quoteId: "NON ENREGISTRÉ",
       });
-
-      const whatsappLink = `https://wa.me/212715703927?text=${encodeURIComponent(
-        fallbackMessage
-      )}`;
-
-      window.open(whatsappLink, "_blank", "noopener,noreferrer");
-
-      setFormError(
-        "La demande n’a pas été enregistrée automatiquement, mais WhatsApp a été ouvert avec les détails."
-      );
-
-      navigate("/devis-success");
+      const fallbackLink = `https://wa.me/${WA_NUMBER}?text=${encodeURIComponent(fallbackMessage)}`;
+      setWaFallback(fallbackLink);
+      setFormError("Impossible d'enregistrer la demande pour le moment. Vous pouvez nous contacter via WhatsApp, mais votre devis n'est PAS enregistré dans notre système.");
+      console.error("QUOTE SUBMIT ERROR:", error);
     } finally {
       setIsSubmitting(false);
     }
@@ -328,81 +185,65 @@ export default function QuoteRequestPage() {
         <div className="quote-request-header">
           <span>DEMANDE DE DEVIS</span>
           <h1>Finaliser votre demande</h1>
-          <p>
-            Ajoutez vos informations, puis envoyez la demande directement via
-            WhatsApp.
-          </p>
+          <p>Ajoutez vos informations pour enregistrer votre demande et nous contacter sur WhatsApp.</p>
         </div>
 
-        {!order && (
+        {!order ? (
           <div className="quote-empty">
             <h3>Aucune configuration trouvée</h3>
             <p>Retournez vers un produit pour préparer une demande de devis.</p>
             <Link to="/products">Voir les produits</Link>
           </div>
+        ) : (
+          <>
+            <section className="quote-order-summary" aria-label="Résumé du devis">
+              <span>VOTRE CONFIGURATION</span>
+              <h3>{order.productName}</h3>
+              <div className="quote-summary-grid">
+                <div><small>Catégorie</small><strong>{order.category || "-"}</strong></div>
+                <div><small>Type</small><strong>{order.mode || order.orderType}</strong></div>
+                <div className="quote-summary-total"><small>Prix estimatif</small><strong>{Math.round(Number(order.total || 0)).toLocaleString("fr-FR")} DH</strong></div>
+              </div>
+            </section>
+
+            <div className="quote-form-grid">
+              <label>Nom complet
+                <input type="text" value={client.fullName} onChange={(e) => updateClient("fullName", e.target.value)} placeholder="Nom et prénom" autoComplete="name" />
+              </label>
+              <label>Téléphone
+                <input type="tel" value={client.phone} onChange={(e) => updateClient("phone", e.target.value)} placeholder="06 00 00 00 00" autoComplete="tel" />
+              </label>
+              <label>Ville
+                <input type="text" value={client.city} onChange={(e) => updateClient("city", e.target.value)} placeholder="Rabat, Casablanca..." autoComplete="address-level2" />
+              </label>
+              <label>Adresse
+                <input type="text" value={client.address} onChange={(e) => updateClient("address", e.target.value)} placeholder="Adresse de livraison" />
+              </label>
+              <label className="quote-note">Note
+                <textarea value={client.note} onChange={(e) => updateClient("note", e.target.value)} placeholder="Ajoutez une remarque sur votre projet..." />
+              </label>
+            </div>
+
+            <label style={{ display: "flex", gap: 10, alignItems: "flex-start", marginTop: 20 }}>
+              <input
+                type="checkbox"
+                checked={marketingConsent}
+                onChange={(e) => setMarketingConsent(e.target.checked)}
+                style={{ marginTop: 5 }}
+              />
+              <span>J'accepte la mesure publicitaire de ma demande via Meta (facultatif). <Link to="/politique-confidentialite">Confidentialité</Link>.</span>
+            </label>
+
+            {formError && <p className="quote-form-error" role="alert">{formError}</p>}
+            {waFallback && (
+              <p><a href={waFallback} target="_blank" rel="noopener noreferrer">Ouvrir WhatsApp pour contacter MARBRE DE CLASSE</a></p>
+            )}
+
+            <button type="button" className="quote-whatsapp-btn" onClick={handleWhatsAppQuoteClick} disabled={isSubmitting}>
+              {isSubmitting ? "Enregistrement en cours..." : "Enregistrer et ouvrir WhatsApp"}
+            </button>
+          </>
         )}
-
-        <div className="quote-form-grid">
-          <label>
-            Nom complet
-            <input
-              type="text"
-              value={client.fullName}
-              onChange={(e) => updateClient("fullName", e.target.value)}
-              placeholder="Nom et prénom"
-            />
-          </label>
-
-          <label>
-            Téléphone
-            <input
-              type="text"
-              value={client.phone}
-              onChange={(e) => updateClient("phone", e.target.value)}
-              placeholder="06 00 00 00 00"
-            />
-          </label>
-
-          <label>
-            Ville
-            <input
-              type="text"
-              value={client.city}
-              onChange={(e) => updateClient("city", e.target.value)}
-              placeholder="Rabat, Casablanca..."
-            />
-          </label>
-
-          <label>
-            Adresse
-            <input
-              type="text"
-              value={client.address}
-              onChange={(e) => updateClient("address", e.target.value)}
-              placeholder="Adresse de livraison"
-            />
-          </label>
-
-          <label className="quote-note">
-            Note
-            <textarea
-              value={client.note}
-              onChange={(e) => updateClient("note", e.target.value)}
-              placeholder="Ajoutez une remarque sur votre projet..."
-            />
-          </label>
-        </div>
-
-        {formError && <p className="quote-form-error">{formError}</p>}
-
-        <button
-          type="button"
-          className="quote-whatsapp-btn"
-          onClick={handleWhatsAppQuoteClick}
-          disabled={isSubmitting || !order}
-        >
-          {isSubmitting ? "Envoi en cours..." : "Envoyer via WhatsApp"}
-        </button>
       </section>
     </main>
   );
