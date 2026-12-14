@@ -69,6 +69,12 @@ export default function AdminWhatsAppPage() {
     });
     let data;
     try{data=await response.json();}catch{throw new Error("Réponse serveur invalide");}
+    if(response.status===401){
+      localStorage.removeItem(ADMIN_KEY);
+      sessionStorage.removeItem(STAFF_KEY);
+      setAdminToken("");setStaffSession(null);setSelected("");
+      throw new Error("Session expirée : reconnectez-vous avec vos identifiants.");
+    }
     if(!response.ok || !data.success)throw new Error(data.message||"Erreur serveur");
     return data;
   },[headers]);
