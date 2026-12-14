@@ -49,7 +49,7 @@ async function metrics(actor,from,to) {
   return allowed.map(slot=>{
     const settings=(staff||[]).find(x=>x.slot===slot);
     const start=settings?.work_start_date||monthStart;
-    const goal=Number(settings?.monthly_target||0);
+    const goal=Number(settings?.monthly_target ?? 100000);
     const selectedFrom=from||start;
     const selectedTo=to||new Date().toISOString().slice(0,10);
     const periods=[{name:"monthly",from:monthStart,to:selectedTo},{name:"since_start",from:start,to:selectedTo},{name:"filtered",from:selectedFrom,to:selectedTo}];
