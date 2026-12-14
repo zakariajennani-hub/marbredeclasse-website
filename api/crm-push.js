@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import { getCrmActor,crmDb as db } from "./_crmSecurity.js";
 import {validPushEndpoint,queueCrmPush} from "../lib/crmPush.js";
 const bad=(res,msg,status=400)=>res.status(status).json({success:false,message:msg});
