@@ -109,6 +109,7 @@ export default function SalesAlerts({headers,role}){
   const unassigned=role==="manager"?
     leads.filter(q=>!q.assigned_to&&q.crm_status==="nouveau"&&!["sold","closed","cancelled"].includes(q.status)).length+
     chats.filter(c=>!c.assigned_to&&c.crm_status==="nouveau").length:0;
+  if(pushEnabled) return null;
   return <section className="sales-alerts" aria-label="Alertes commerciales et notifications Push">
     <div className="sales-alert-heading">
       <strong>🔔 Notifications Push</strong>
