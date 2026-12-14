@@ -39,9 +39,9 @@ function safeQuote(q) {
 async function metrics(actor,from,to) {
   const {data:staff,error:sError}=await db.from("whatsapp_staff").select("slot,display_name,work_start_date,monthly_target,active");
   if(sError)throw sError;
-  const {data:quotes,error:qError}=await db.from("quote_requests").select("id,assigned_to,status,converted_to_sale,sale_amount,sale_date,created_at").eq("converted_to_sale",true).not("assigned_to","is",null).limit(10000);
+  const {data:quotes,error:qError}=await db.from("quote_requests").select("id,assigned_to,status,converted_to_sale,sale_amount,sale_date,created_at,crm_assigned_at").not("assigned_to","is",null).limit(10000);
   if(qError)throw qError;
-  const {data:waSales,error:wError}=await db.from("whatsapp_conversations").select("wa_id,assigned_to,crm_status,sale_amount,crm_sold_at,related_quote_id").eq("crm_status","vendue").is("related_quote_id",null).not("assigned_to","is",null).limit(10000);
+  const {data:waSales,error:wError}=await db.from("whatsapp_conversations").select("wa_id,assigned_to,crm_status,sale_amount,crm_sold_at,related_quote_id,crm_assigned_at").not("assigned_to","is",null).limit(10000);
   if(wError)throw wError;
   const first=new Date();const monthStart=`${first.getFullYear()}-${String(first.getMonth()+1).padStart(2,"0")}-01`;
   const allowed=actor.role==="manager"?STAFF_SLOTS:[actor.role];
@@ -49,17 +49,19 @@ async function metrics(actor,from,to) {
     const settings=(staff||[]).find(x=>x.slot===slot);
     const start=settings?.work_start_date||monthStart;
     const goal=Number(settings?.monthly_target||0);
-    const selectedFrom=from||monthStart;
+    const selectedFrom=from||start;
     const selectedTo=to||new Date().toISOString().slice(0,10);
     const periods=[{name:"monthly",from:monthStart,to:selectedTo},{name:"since_start",from:start,to:selectedTo},{name:"filtered",from:selectedFrom,to:selectedTo}];
     const totals={};
     for(const period of periods) {
       const matchDate=d=>d && String(d).slice(0,10)>=period.from && String(d).slice(0,10)<=period.to;
-      const fromQuotes=(quotes||[]).filter(q=>q.assigned_to===slot&&matchDate(q.sale_date)).reduce((a,q)=>a+Number(q.sale_amount||0),0);
-      const fromChat=(waSales||[]).filter(q=>q.assigned_to===slot&&matchDate(q.crm_sold_at)).reduce((a,q)=>a+Number(q.sale_amount||0),0);
+      const fromQuotes=(quotes||[]).filter(q=>q.assigned_to===slot&&q.converted_to_sale===true&&matchDate(q.sale_date)).reduce((a,q)=>a+Number(q.sale_amount||0),0);
+      const fromChat=(waSales||[]).filter(q=>q.assigned_to===slot&&q.crm_status==="vendue"&&!q.related_quote_id&&matchDate(q.crm_sold_at)).reduce((a,q)=>a+Number(q.sale_amount||0),0);
       totals[period.name]=Math.round((fromQuotes+fromChat)*100)/100;
     }
-    return {slot,name:settings?.display_name||slot,work_start_date:settings?.work_start_date||null,monthly_target:goal,totals,progress:goal>0?Math.round(totals.monthly/goal*100):null};
+    const assignedInPeriod=(quotes||[]).filter(q=>q.assigned_to===slot&&q.crm_assigned_at&&String(q.crm_assigned_at).slice(0,10)>=selectedFrom&&String(q.crm_assigned_at).slice(0,10)<=selectedTo).length
+      +(waSales||[]).filter(q=>q.assigned_to===slot&&q.crm_assigned_at&&String(q.crm_assigned_at).slice(0,10)>=selectedFrom&&String(q.crm_assigned_at).slice(0,10)<=selectedTo).length;
+    return {slot,name:settings?.display_name||slot,work_start_date:settings?.work_start_date||null,monthly_target:goal,totals,assignedInPeriod,progress:goal>0?Math.round(totals.monthly/goal*100):null};
   });
 }
 export default async function handler(req,res) {
@@ -69,7 +71,7 @@ export default async function handler(req,res) {
   if(!actor)return bad(res,"Accès non autorisé",401);
   try {
     if(req.method==="GET") {
-      const {id,from,to,action}=req.query||{};
+      const {id,from,to,action,date_basis:dateBasis}=req.query||{};
       if((from && !validDay(from))||(to && !validDay(to))||(from&&to&&from>to))return bad(res,"Période invalide");
       if(action==="metrics")return res.status(200).json({success:true,metrics:await metrics(actor,from,to)});
       if(id) {
@@ -83,8 +85,9 @@ export default async function handler(req,res) {
       }
       let q=db.from("quote_requests").select("*").order("created_at",{ascending:false}).limit(1000);
       if(actor.role!=="manager")q=q.eq("assigned_to",actor.role);
-      if(from)q=q.gte("created_at",from+"T00:00:00");
-      if(to)q=q.lte("created_at",to+"T23:59:59.999");
+      const dateColumn=dateBasis==="received"?"created_at":"crm_assigned_at";
+      if(from)q=q.gte(dateColumn,from+"T00:00:00");
+      if(to)q=q.lte(dateColumn,to+"T23:59:59.999");
       const {data,error}=await q;
       if(error)throw error;
       return res.status(200).json({success:true,orders:(data||[]).map(safeQuote)});
