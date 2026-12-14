@@ -168,7 +168,8 @@ export default function AdminWhatsAppPage() {
         deja_envoye:"Conversion déjà envoyée à Meta : aucun doublon.",
         sans_consentement:"Aucune conversion envoyée : consentement marketing absent.",
         deja_en_cours:"Conversion Meta déjà en cours de traitement.",
-        erreur:"La vente est enregistrée, mais l'envoi à Meta doit être vérifié."
+        erreur:"La vente est enregistrée, mais l'envoi à Meta doit être vérifié.",
+        sans_devis:"Vente enregistrée dans le CRM uniquement : aucun devis vérifié lié, aucune conversion envoyée à Meta."
       };
       setNotice("Suivi enregistré. "+(metaMessages[data.meta]||"")+(data.metaWarning?" "+data.metaWarning:""));
       await Promise.all([loadThread(selected,true),loadList()]);
@@ -319,12 +320,12 @@ export default function AdminWhatsAppPage() {
                   <input type="date" min={today} required value={form.follow_up_date} onChange={e=>setForm(p=>({...p,follow_up_date:e.target.value}))}/>
                 </label>}
                 {form.status==="vendue"&&<>
-                  <label>Commande vérifiée (obligatoire)
-                    <select required value={form.related_quote_id} onChange={e=>{
+                  <label>Commande du site (facultative, nécessaire pour Meta)
+                    <select value={form.related_quote_id} onChange={e=>{
                       const q=quotes.find(q=>String(q.id)===e.target.value);
                       setForm(p=>({...p,related_quote_id:e.target.value,sale_amount:q?.total_price!=null?String(q.total_price):p.sale_amount}));
                     }}>
-                      <option value="">Choisir une commande</option>
+                      <option value="">Vente WhatsApp sans commande du site</option>
                       {quotes.map(q=><option value={q.id} key={q.id}>N°{q.id} · {q.product_name||"Produit"} · {money(q.total_price)}</option>)}
                     </select>
                   </label>
@@ -333,7 +334,7 @@ export default function AdminWhatsAppPage() {
                   </label>
                 </>}
               </div>
-              {form.status==="vendue"&&<p className="wa-meta-hint">Meta recevra un événement Purchase uniquement pour une commande vérifiée, avec consentement marketing. Aucun achat ne sera envoyé pour les autres statuts.</p>}
+              {form.status==="vendue"&&<p className="wa-meta-hint">Meta : une vente ne déclenche Purchase que si elle est associée à une commande du site vérifiée et avec consentement marketing. Sans commande liée, Vendue reste une qualification interne sans envoi à Meta.</p>}
               <label className="wa-note">Notes internes
                 <textarea rows={2} placeholder="Détails du client, prochaine action..." value={form.crm_note} onChange={e=>setForm(p=>({...p,crm_note:e.target.value}))}/>
               </label>
