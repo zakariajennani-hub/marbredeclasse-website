@@ -4,7 +4,10 @@ const DEFAULT_CURRENCY = "MAD";
 
 const isBrowser = () => typeof window !== "undefined";
 
-const hasFbq = () => isBrowser() && typeof window.fbq === "function";
+const hasMarketingConsent = () =>
+  isBrowser() && localStorage.getItem("marbre_marketing_consent") === "accepted";
+
+const hasFbq = () => hasMarketingConsent() && typeof window.fbq === "function";
 
 const cleanObject = (obj = {}) => {
   return Object.fromEntries(
@@ -191,7 +194,7 @@ export const initAnalytics = () => {
   captureAdClickIds();
   initGA4Direct();
 
-  if (!window.fbq) {
+  if (hasMarketingConsent() && !window.fbq) {
     !(function (f, b, e, v, n, t, s) {
       if (f.fbq) return;
 
@@ -224,6 +227,12 @@ export const initAnalytics = () => {
     window.fbq("init", PIXEL_ID);
   }
 
+};
+
+export const setMarketingTrackingConsent = (allowed) => {
+  if (!isBrowser()) return;
+  localStorage.setItem("marbre_marketing_consent", allowed ? "accepted" : "declined");
+  if (allowed) initAnalytics();
 };
 
 export const trackPageView = () => {
