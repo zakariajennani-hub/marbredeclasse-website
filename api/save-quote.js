@@ -54,6 +54,7 @@ async function sendMetaLead({ quote, eventId, consent }) {
       event_name: "Lead",
       event_time: Math.floor(Date.now() / 1000),
       event_id: eventId,
+      ...(quote.qa_test === true ? { opt_out: true } : {}),
       action_source: "website",
       event_source_url: quote.landing_page || "https://www.marbredeclasse.com/devis",
       user_data,
@@ -175,7 +176,7 @@ export default async function handler(req, res) {
 
     if (consent) {
       try {
-        const trackingQuote = { ...quote, ...metaData, phone, landing_page: clean(body.landing_page, 1500) };
+        const trackingQuote = { ...quote, ...metaData, phone, landing_page: clean(body.landing_page, 1500), qa_test: body.__qa_test === true && process.env.VERCEL_ENV === "preview" && process.env.VERCEL_GIT_COMMIT_REF === "fix/quotes-meta-tracking-20261214" };
         const result = await sendMetaLead({ quote: trackingQuote, eventId, consent });
         if (result.sent) {
           await supabase.from("quote_requests")
