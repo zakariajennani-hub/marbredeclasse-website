@@ -18,6 +18,7 @@ import SurMesureListPage from "./pages/SurMesureListPage";
 import SurMesurePage from "./pages/SurMesurePage";
 import AdminQuotesPage from "./pages/AdminQuotesPage";
 import AdminWhatsAppPage from "./pages/AdminWhatsAppPage";
+import AdminSalesPage from "./pages/AdminSalesPage";
 import ChairsPage from "./pages/ChairsPage";
 import TableAMangerPage from "./pages/TableAMangerPage";
 import { initAnalytics, trackPageView } from "./utils/analytics";
@@ -84,6 +85,7 @@ export default function App() {
 
         <Route path="/admin/quotes" element={<AdminQuotesPage />} />
         <Route path="/admin/whatsapp" element={<AdminWhatsAppPage />} />
+        <Route path="/admin/sales" element={<AdminSalesPage />} />
 
         <Route
           path="/politique-confidentialite"
