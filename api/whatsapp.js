@@ -58,28 +58,39 @@ export default async function handler(req, res) {
       await upsertConversation(from, clientName);
       const history = await getConversationHistory(from, 8);
       const conversation = await getConversation(from);
-      await saveMessage(from, "user", text || "[رسالة غير نصية]");
+      const requestedLanguage = detectLanguagePreference(text);
+      const preferredLanguage = requestedLanguage || conversation?.preferred_language || "fr";
+      if (requestedLanguage && requestedLanguage !== conversation?.preferred_language) {
+        await savePreferredLanguage(from, requestedLanguage);
+      }
+      await saveMessage(from, "user", text || "[Message non textuel]");
 
       const media = quote ? approvedProductMedia(quote.order_data || {}) : [];
       const wantsSummary = Boolean(quote && requestedSummary(text));
       const wantsMedia = Boolean(quote && requestedMedia(text));
-      const languageRequest = /^(?:بالعربية|بالفرنسية|en français|en arabe|réponds? en français|parle[rz]? français|تكلم بالعربية|تكلم بالفرنسية|arabic|french)[\s!؟?.]*$/i.test(text.trim());
+      const languageRequest = Boolean(requestedLanguage);
       let reply;
       if (languageRequest) {
-        reply = "Bien reçu ! Je reste à votre disposition pour toute question sur votre commande ou nos produits.";
+        reply = preferredLanguage === "ar"
+          ? "حاضر، سأتحدث معك بالعربية من الآن فصاعداً. كيف يمكنني مساعدتك؟"
+          : "Bien sûr, je vous répondrai désormais en français. Comment puis-je vous aider ?";
       } else if (wantsSummary) {
-        reply = formatOrderSummary(quote);
+        reply = formatOrderSummary(quote, preferredLanguage);
       } else if (wantsMedia) {
         const page = productPageUrl(quote.order_data || {});
         if (media.length) {
-          reply = `Voici les photos et vidéos réelles disponibles pour votre commande N°${quote.id}.${page ? "\nPage du produit : " + page : ""}`;
+          reply = preferredLanguage === "ar"
+            ? `هذه الصور والفيديوهات الحقيقية المتوفرة لطلبك رقم ${quote.id}.${page ? "\nصفحة المنتج: " + page : ""}`
+            : `Voici les photos et vidéos réelles disponibles pour votre commande N°${quote.id}.${page ? "\nPage du produit : " + page : ""}`;
         } else {
-          reply = `Nous ne disposons pas encore de photos ou vidéos authentiques approuvées pour votre commande N°${quote.id}. Notre équipe pourra vous transmettre les visuels correspondants.${page ? "\nPage du produit : " + page : ""}`;
+          reply = preferredLanguage === "ar"
+            ? `لا تتوفر حالياً صور أو فيديوهات أصلية معتمدة لهذا المنتج رقم ${quote.id}. يمكن لفريقنا تزويدك بها.${page ? "\nصفحة المنتج: " + page : ""}`
+            : `Nous ne disposons pas encore de photos ou vidéos authentiques approuvées pour votre commande N°${quote.id}. Notre équipe pourra vous transmettre les visuels correspondants.${page ? "\nPage du produit : " + page : ""}`;
         }
       } else if (!text) {
-        reply = quote
-          ? `Bonjour ! Votre commande N°${quote.id} est enregistrée. Comment pouvons-nous vous aider ?`
-          : "Bonjour et bienvenue chez MARBRE DE CLASSE. Comment pouvons-nous vous aider avec nos marbres, chaises et tables ?";
+        reply = preferredLanguage === "ar"
+          ? (quote ? `مرحباً! طلبك رقم ${quote.id} مسجل لدينا. كيف يمكننا مساعدتك؟` : "مرحباً بك لدى MARBRE DE CLASSE. كيف يمكننا مساعدتك؟")
+          : (quote ? `Bonjour ! Votre commande N°${quote.id} est enregistrée. Comment pouvons-nous vous aider ?` : "Bonjour et bienvenue chez MARBRE DE CLASSE. Comment pouvons-nous vous aider avec nos marbres, chaises et tables ?");
       } else {
         reply = await getAiReply({
           userMessage: text,
@@ -88,6 +99,7 @@ export default async function handler(req, res) {
           conversation: quote ? null : conversation,
           clientName,
           quote,
+          preferredLanguage,
         });
       }
 
@@ -120,7 +132,7 @@ export default async function handler(req, res) {
   return res.status(405).send("Method not allowed");
 }
 
-async function getAiReply({ userMessage, history, conversation, clientName, quote }) {
+async function getAiReply({ userMessage, history, conversation, clientName, quote, preferredLanguage = "fr" }) {
   try {
     console.log("CALLING OPENAI");
 
@@ -129,7 +141,7 @@ async function getAiReply({ userMessage, history, conversation, clientName, quot
       .join("\n");
 
     const systemPrompt = `
-INSTRUCTION PRIORITAIRE : Réponds exclusivement en français, même lorsque le client utilise l’arabe ou la darija. Présente tous les montants en chiffres occidentaux avec le format 4 358 DH, sans inverser les chiffres. Utilise uniquement les sous-totaux, frais de livraison et totaux calculés à partir des informations de commande vérifiées. Ne recalcule pas librement les montants. Ne réutilise jamais les détails d’une ancienne demande (granite, dimensions, pose) lorsqu’une nouvelle commande vérifiée concerne un autre produit (chaise, table, etc.). Si le client demande seulement une langue, accuse réception sans lui poser de questions sur une ancienne commande. Le message actuel prime sur tout historique incompatible.
+INSTRUCTION PRIORITAIRE : Langue préférée actuelle du client = ${preferredLanguage === "ar" ? "arabe" : "français"}. Réponds exclusivement dans cette langue jusqu'à ce que le client demande explicitement de changer. Comprends les messages écrits dans d'autres langues sans modifier automatiquement la langue de réponse. Présente tous les montants en chiffres occidentaux avec le format 4 358 DH, sans inverser les chiffres; en arabe, isole les montants en conservant leur ordre gauche-à-droite. Utilise uniquement les sous-totaux, frais de livraison et totaux calculés à partir des informations de commande vérifiées. Ne recalcule pas librement les montants. Ne réutilise jamais les détails d’une ancienne demande (granite, dimensions, pose) lorsqu’une nouvelle commande vérifiée concerne un autre produit (chaise, table, etc.). Le message actuel prime sur tout historique incompatible.
 
 أنت مساعد واتساب رسمي لشركة MARBRE DE CLASSE في المغرب.
 
@@ -160,7 +172,7 @@ INSTRUCTION PRIORITAIRE : Réponds exclusivement en français, même lorsque le 
 قواعد مهمة:
 - تذكر سياق المحادثة السابق ولا تبدأ من الصفر.
 - لا تكرر سؤالاً أجاب عنه العميل سابقاً.
-- أجب بالفرنسية فقط مهما كانت لغة العميل، ولا تستخدم العربية أو الدارجة في الرد.
+- استعمل لغة العميل المختارة: ${preferredLanguage === "ar" ? "العربية" : "الفرنسية"}. إذا طلب تغييرها صراحة فاحترم الطلب.
 - كن مختصراً، ودوداً، واحترافياً. جميع الأسعار بأرقام غربية وصيغة مثل 4 358 DH دون عكس الأرقام.
 - إذا أعطى العميل قياسات، احسب المساحة إن أمكن: الطول × العرض.
 - لا تعط سعراً نهائياً إلا إذا توفرت: نوع الرخام، القياسات، المدينة، وهل يريد التوصيل أو التركيب.
@@ -172,7 +184,7 @@ INSTRUCTION PRIORITAIRE : Réponds exclusivement en français, même lorsque le 
 - لا تعد أبداً بإرسال صورة أو فيديو إلا إذا أرسلتهما فعلاً من مكتبة الشركة.
 - لا تخترع رقم حساب بنكي ولا مبلغ توصيل.
 
-${buildAiInstructions(quote)}
+${buildAiInstructions(quote, preferredLanguage)}
 `;
 
     const response = await fetch("https://api.openai.com/v1/responses", {
@@ -205,7 +217,7 @@ ${userMessage}
 
     if (!response.ok) {
       console.error("OPENAI API ERROR:", JSON.stringify(data, null, 2));
-      return fallbackReply();
+      return fallbackReply(preferredLanguage);
     }
 
     const aiText =
@@ -215,15 +227,30 @@ ${userMessage}
       data.output?.[1]?.content?.[0]?.text ||
       "";
 
-    return aiText || fallbackReply();
+    return aiText || fallbackReply(preferredLanguage);
   } catch (error) {
     console.error("OPENAI ERROR:", error);
-    return fallbackReply();
+    return fallbackReply(preferredLanguage);
   }
 }
 
-function fallbackReply() {
-  return "Bonjour chez MARBRE DE CLASSE. Merci de préciser le matériau, les dimensions et votre ville afin de préparer votre devis.";
+function fallbackReply(language = "fr") {
+  return language === "ar"
+    ? "مرحباً بك في MARBRE DE CLASSE. المرجو تحديد نوع المنتج والقياسات والمدينة لمساعدتك في إعداد عرض السعر."
+    : "Bonjour chez MARBRE DE CLASSE. Merci de préciser le matériau, les dimensions et votre ville afin de préparer votre devis.";
+}
+function detectLanguagePreference(message = "") {
+  const text = String(message).trim().toLowerCase();
+  if (/(?:بالعربية|باللغة العربية|تكلم(?:ي)? (?:معي )?بالعربية|تحدث (?:معي )?بالعربية|رد (?:علي|عليا)?\s*بالعربية|جاوبني بالعربية|en arabe|en arabic|parle(?:z)? (?:moi )?en arabe|répond(?:s|ez)? (?:moi )?en arabe|reply in arabic|speak arabic)/i.test(text)) return "ar";
+  if (/(?:بالفرنسية|باللغة الفرنسية|تكلم(?:ي)? (?:معي )?بالفرنسية|تحدث (?:معي )?بالفرنسية|رد (?:علي|عليا)?\s*بالفرنسية|en français|en francais|parle(?:z)? (?:moi )?en fran[cç]ais|répond(?:s|ez)? (?:moi )?en fran[cç]ais|reply in french|speak french)/i.test(text)) return "fr";
+  return null;
+}
+async function savePreferredLanguage(waId, language) {
+  return supabaseRequest(`whatsapp_conversations?wa_id=eq.${encodeURIComponent(waId)}`, {
+    method: "PATCH",
+    prefer: "return=minimal",
+    body: JSON.stringify({ preferred_language: language, updated_at: new Date().toISOString() }),
+  });
 }
 
 async function sendWhatsAppMessage(to, message) {
