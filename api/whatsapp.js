@@ -1,4 +1,5 @@
 import { resolveQuote, formatOrderSummary, approvedProductMedia, requestedMedia, requestedSummary, productPageUrl, buildAiInstructions } from "../lib/whatsappSales.js";
+import {queueCrmPush} from "../lib/crmPush.js";
 const SUPABASE_URL = process.env.SUPABASE_URL;
 const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
@@ -56,6 +57,9 @@ export default async function handler(req, res) {
       // Resolve only the quote belonging to this sender; never reveal an order by ID alone.
       const quote = await resolveQuote(from, text);
       await upsertConversation(from, clientName);
+      // Unique key delivers only one "new WhatsApp contact" push for this client.
+      try{await queueCrmPush("manager",`new:chat:${from}`,"💬 Nouveau contact WhatsApp",`${clientName||from} vient de contacter MARBRE DE CLASSE`,"/admin/whatsapp");}
+      catch(pushError){console.error("WHATSAPP NEW CONTACT PUSH",pushError);}
       const history = await getConversationHistory(from, 8);
       const conversation = await getConversation(from);
       // During human takeover, archive incoming customer messages without invoking AI.
