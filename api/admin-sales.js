@@ -1,5 +1,6 @@
 import { getCrmActor,crmDb as db,STAFF_SLOTS,CRM_STATUS,REJECTION_REASONS,LEAD_SOURCES,normalizePhone,validPhone,validDay,managerOrOwner,cleanText } from "./_crmSecurity.js";
 import { uploadMetaPurchase } from "./update-quote-sale.js";
+import {queueCrmPush} from "../lib/crmPush.js";
 const permittedOwner = value=>value===null||value==="manager"||STAFF_SLOTS.includes(value);
 const moneyOk = value=>Number.isFinite(Number(value))&&Number(value)>0&&Number(value)<=100000000;
 const timezoneDay = () => new Intl.DateTimeFormat("en-CA",{timeZone:"Africa/Casablanca",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
@@ -109,6 +110,8 @@ export default async function handler(req,res) {
         crm_created_by:actor.label||actor.role,marketing_consent:false,status:"new"};
       const {data,error}=await db.from("quote_requests").insert(payload).select("id").single();
       if(error)throw error;
+      try {await queueCrmPush("manager",`new:manual:${data.id}:manager`,"📥 Nouveau contact commercial",`Commande N°${data.id} · ${cleanText(name,70)} · source ${source}`,"/admin/sales");}
+      catch(pushError){console.error("MANUAL ORDER PUSH",pushError);}
       return res.status(200).json({success:true,id:data.id});
     }
     if(action==="update") {
@@ -147,6 +150,10 @@ export default async function handler(req,res) {
       const {data:saved,error:saveError}=await db.from("quote_requests").update(patch).eq("id",old.id)
         .select("*").single();
       if(saveError)throw saveError;
+      if(owner && owner!=="manager" && owner!==old.assigned_to){
+        try{await queueCrmPush(owner,`assigned:quote:${old.id}:${owner}:${now}`,"📥 Nouvelle commande attribuée",`Commande N°${old.id} · ${old.name||"Client"}`,"/admin/sales");}
+        catch(pushError){console.error("QUOTE ASSIGNMENT PUSH",pushError);}
+      }
       await db.from("quote_crm_history").insert({quote_id:old.id,old_status:old.crm_status,new_status:status,old_assigned_to:old.assigned_to,
         new_assigned_to:owner,follow_up_date:patch.crm_follow_up_date,rejection_reason:patch.crm_rejection_reason,
         note:patch.crm_note,changed_by:actor.label||actor.role});
