@@ -28,6 +28,13 @@ export default async function handler(req,res){
       if(error)throw error;
       return res.status(200).json({success:true});
     }
+    if(action==="status"){
+      if(!validPushEndpoint(endpoint))return res.status(200).json({success:true,subscribed:false});
+      const {count,error}=await db.from("crm_push_subscriptions").select("id",{count:"exact",head:true})
+        .eq("endpoint",endpoint).eq("owner_role",actor.role).eq("owner_id",String(actor.id));
+      if(error)throw error;
+      return res.status(200).json({success:true,subscribed:(count||0)>0});
+    }
     if(action==="unsubscribe"){
       if(!validPushEndpoint(endpoint))return bad(res,"Abonnement Push invalide");
       const {error}=await db.from("crm_push_subscriptions").delete().eq("endpoint",endpoint)
