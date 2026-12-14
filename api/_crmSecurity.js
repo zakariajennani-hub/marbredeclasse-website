@@ -12,7 +12,7 @@ export const normalizePhone=(value)=>{
   return n;
 };
 export const validPhone=value=>/^212\d{9}$/.test(normalizePhone(value));
-export const validDay=value=>/^\d{4}-\d{2}-\d{2}$/.test(String(value||""))&&new Date(value+"T12:00:00Z").toISOString().slice(0,10)===value;
+export const validDay=value=>{try{return /^\d{4}-\d{2}-\d{2}$/.test(String(value||""))&&new Date(value+"T12:00:00Z").toISOString().slice(0,10)===value;}catch{return false;}};
 export async function getCrmActor(req){
   if(process.env.ADMIN_API_TOKEN && req.headers["x-admin-token"]===process.env.ADMIN_API_TOKEN)return {role:"manager",id:"manager",label:"Directeur"};
   const bearer=String(req.headers.authorization||"").replace(/^Bearer\s+/i,"");
