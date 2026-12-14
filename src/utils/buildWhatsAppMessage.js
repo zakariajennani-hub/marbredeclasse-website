@@ -174,7 +174,7 @@ Référence demande : #${quoteId || "-"}
 
 ${line}
 
-🛁 Vasque sur mesure en quartz blanc
+🛁 ${order.productName || "Vasque sur mesure en quartz blanc"}
 Longueur : ${order.length || "-"} cm
 Largeur : ${order.width || "-"} cm
 Étagère : ${order.shelf ? "Oui" : "Non"}
