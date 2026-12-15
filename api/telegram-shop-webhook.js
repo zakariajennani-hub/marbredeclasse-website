@@ -48,17 +48,31 @@ export default async function handler(req,res){
   if(typeof received!=="string"||received.length!==secret.length||
     !crypto.timingSafeEqual(Buffer.from(received),Buffer.from(secret)))return res.status(401).json({ok:false});
   try{
-    const msg=req.body?.message||req.body?.channel_post;
+    const update=req.body||{};
+    const msg=update.message||update.channel_post||update.edited_message||update.edited_channel_post;
+    const sender=String(msg?.from?.username||msg?.sender_chat?.username||"").toLowerCase();
+    const updateKind=update.message?"message":update.channel_post?"channel_post":update.edited_message?"edited_message":update.edited_channel_post?"edited_channel_post":"other";
+    const diag=async decision=>{
+      const {error}=await db.from("telegram_crm_webhook_diagnostics").insert({
+        update_id:Number.isSafeInteger(Number(update.update_id))?Number(update.update_id):null,
+        chat_id:msg?.chat?.id==null?null:String(msg.chat.id),
+        message_id:Number.isSafeInteger(Number(msg?.message_id))?Number(msg.message_id):null,
+        sender_username:sender.slice(0,100)||null,
+        sender_is_bot:msg?.from?.is_bot===true,update_kind:updateKind,decision
+      });
+      if(error)console.error("TELEGRAM WEBHOOK DIAG",error.code);
+    };
     const {data:settings,error:configError}=await db.from("telegram_crm_settings").select("chat_id").eq("id",1).maybeSingle();
     if(configError)throw configError;
-    if(!settings||!msg||String(msg.chat?.id)!==String(settings.chat_id))return respond(res);
-    const sender=String(msg.from?.username||"").toLowerCase();
-    // Reject human or unrelated bot posts. In this group, only the named shop bot sends orders.
-    if(!msg.from?.is_bot||sender!==SHOP_BOT_USERNAME)return respond(res);
+    if(!msg){await diag("no_message");return respond(res);}
+    if(!settings||String(msg.chat?.id)!==String(settings.chat_id)){await diag("other_chat");return respond(res);}
+    if(sender!==SHOP_BOT_USERNAME){await diag("other_sender");return respond(res);}
+    if(!msg.from?.is_bot && !msg.sender_chat){await diag("not_bot_sender");return respond(res);}
     const messageId=Number(msg.message_id);
-    if(!Number.isSafeInteger(messageId))return respond(res);
+    if(!Number.isSafeInteger(messageId)){await diag("invalid_message_id");return respond(res);}
     const parsed=parseShopOrder(msg.text||msg.caption||"");
     const chatId=String(msg.chat.id);
+    await diag(parsed?"matched_order":"unrecognized_order_format");
     const {data:claim,error:claimError}=await db.from("telegram_crm_imports")
       .upsert({chat_id:chatId,message_id:messageId,status:parsed?"processing":"ignored",reason:parsed?null:"unrecognized format"},
         {onConflict:"chat_id,message_id",ignoreDuplicates:true}).select("id,status,quote_id").maybeSingle();
