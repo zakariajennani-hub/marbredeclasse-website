@@ -2,6 +2,7 @@ import {crmDb as db,normalizePhone} from "./_crmSecurity.js";
 import {queueCrmPush} from "../lib/crmPush.js";
 import crypto from "node:crypto";
 import {telegramWebhookSecret,SHOP_BOT_USERNAME} from "../lib/telegramCrmConfig.js";
+import {resolveOfferImage,offerPageUrl} from "../lib/telegramOfferMedia.js";
 
 const MAX_BODY=12000;
 const field=(text,keys)=>{
@@ -93,9 +94,15 @@ export default async function handler(req,res){
       parsed.ad?"Annonce : "+parsed.ad:null,
       "Telegram message : "+chatId+"/"+messageId
     ].filter(Boolean).join("\n");
+    const photo=await resolveOfferImage(parsed.offer);
     const payload={
       name:parsed.name,client_name:parsed.name,phone:parsed.phone,city:parsed.city,
       product_name:parsed.product_name,total_price:parsed.total_price,
+      crm_shipping_fee:parsed.shipping,crm_offer_number:parsed.offer||null,
+      crm_offer_reference:parsed.reference||null,crm_product_page_url:offerPageUrl(parsed.offer),
+      crm_product_image_url:photo,crm_language:parsed.language||null,
+      crm_ad_source:parsed.source||null,crm_ad_support:parsed.support||null,
+      crm_ad_campaign:parsed.campaign||null,crm_ad_id:parsed.ad||null,
       crm_status:"nouveau",status:"new",crm_source:"telegram",
       crm_source_detail:"marbredeclasse.shop / Telegram",
       description:metadata,crm_note:metadata,
