@@ -77,12 +77,12 @@ export default function Offer14() {
     <style>{offerStyles}</style>
     <div className="o-strip">{preview ? (ar?"معاينة تجريبية · لن يُرسَل أي طلب":"Aperçu · Aucune commande ne sera envoyée") : t.delivery}</div>
     <div className="o-nav o-wrap">
-      <a href="/"><img src="/offer14/logo.webp" alt="Marbre de Classe" width="178"/></a>
+      <a><img src="/offer14/logo.webp" alt="Marbre de Classe" width="178"/></a>
       <a className="o-jump" href="#contact">{t.formTitle}</a>
       <div className="o-langs" dir="ltr">{["FR","العربية"].map((label,i)=>
         <button key={label} aria-pressed={ar===!!i} onClick={()=>switchLang(!!i)}>{label}</button>)}</div>
     </div>
-    <div className="o-back"><div className="o-wrap"><a href="/table-a-manger">{ar?"→":"←"}&nbsp; {ar?"طاولات الطعام":"Tables à manger"}</a></div></div>
+    <div className="o-back"><div className="o-wrap"><a>{ar?"طاولات الطعام":"Tables à manger"}</a></div></div>
     <main className="o-wrap o-grid">
       <div className="o-title"><h1>{t.headline}</h1>{thumbs}</div>
       <div className="o-gallery">
