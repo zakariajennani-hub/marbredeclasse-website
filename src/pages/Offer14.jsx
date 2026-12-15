@@ -2,7 +2,7 @@ import {useEffect, useRef, useState} from "react";
 import {normalizeMA, photos, price, regions} from "../../lib/offer14.js";
 import {begin, consentGiven, setConsent, startMeasurement, trackingFields, savedLead} from "../utils/offer14Tracking.js";
 import copy from "./offer14.json";
-import "./Offer14.css";
+import offerStyles from "./Offer14.css?inline";
 
 const preview = location.hostname.endsWith(".vercel.app");
 const reviewPhotos = [5,8,1,6,2,7,3,4].map(n=>"/offer14/real-v2-0"+n+"-800.webp");
@@ -74,6 +74,7 @@ export default function Offer14() {
   }
   const thumbs=<a className="o-score" href="#reviews">{stars} <span>32 {t.reviewsNoun}</span></a>;
   return <div className="offer14">
+    <style>{offerStyles}</style>
     <div className="o-strip">{preview ? (ar?"معاينة تجريبية · لن يُرسَل أي طلب":"Aperçu · Aucune commande ne sera envoyée") : t.delivery}</div>
     <div className="o-nav o-wrap">
       <a href="/"><img src="/offer14/logo.webp" alt="Marbre de Classe" width="178"/></a>
