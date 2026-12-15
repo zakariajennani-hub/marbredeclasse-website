@@ -17,7 +17,16 @@ export default async function handler(req,res) {
     if(loadError)throw loadError;
     const webhook=await callTelegram("getWebhookInfo");
     if(existing && webhook.url===CRM_WEBHOOK_URL) {
-      return res.status(200).json({success:true,connected:true,group:existing.chat_title||SHOP_GROUP_NAME,webhook:true,pending_updates:webhook.pending_update_count||0});
+      const membership=await callTelegram("getChatMember",{chat_id:existing.chat_id,user_id:me.id});
+      const isAdmin=["administrator","creator"].includes(membership.status);
+      return res.status(200).json({
+        success:true,connected:true,group:existing.chat_title||SHOP_GROUP_NAME,
+        webhook:true,pending_updates:webhook.pending_update_count||0,
+        bot_is_group_admin:isAdmin,
+        bot_can_read_all_group_messages:me.can_read_all_group_messages===true,
+        webhook_delivery_error:Boolean(webhook.last_error_message),
+        webhook_last_error_date:webhook.last_error_date||null
+      });
     }
     if(webhook.url && webhook.url!==CRM_WEBHOOK_URL){
       return res.status(409).json({success:false,reason:"existing_different_webhook"});
