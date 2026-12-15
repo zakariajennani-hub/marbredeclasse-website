@@ -9,6 +9,7 @@ export function consentGiven() {
 let ready = false;
 let started = false;
 let installed = false;
+const reported = new Set();
 const product = {item_id:id, item_name:name, price, quantity:1};
 const meta = {content_ids:[id], content_name:name, value:price, currency:"MAD"};
 function emit(event, fbEvent, transaction, eventId) {
@@ -33,11 +34,8 @@ export function startMeasurement() {
     }
     if (location.hostname.endsWith("marbredeclasse.com")) {
       setMarketingTrackingConsent(true);
-      window.dataLayer.push({"gtm.start":Date.now(),event:"gtm.js"});
-      const script = document.createElement("script");
-      script.async = true;
-      script.src = "https://www.googletagmanager.com/gtm.js?id=GTM-NCHP2DPV";
-      document.head.appendChild(script);
+      // analytics.js already configures GA4 directly and initializes Meta.
+      // Loading GTM here would replay these same events through its GA4 triggers.
       installed=true;
     }
     ready=true;
@@ -77,5 +75,9 @@ export function trackingFields() {
 }
 
 export function savedLead(quoteId,requestId) {
-  emit("generate_lead","Lead","quote-"+quoteId,"offer14-"+requestId);
+  if (!ready || !consentGiven() || !quoteId || !requestId) return;
+  const transaction = "quote-"+quoteId;
+  if (reported.has(transaction)) return;
+  reported.add(transaction);
+  emit("generate_lead","Lead",transaction,"offer14-"+requestId);
 }
