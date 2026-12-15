@@ -1,6 +1,7 @@
 import { getCrmActor,crmDb as db,STAFF_SLOTS,CRM_STATUS,REJECTION_REASONS,LEAD_SOURCES,normalizePhone,validPhone,validDay,managerOrOwner,cleanText } from "./_crmSecurity.js";
 import { uploadMetaPurchase } from "./update-quote-sale.js";
 import {queueCrmPush} from "../lib/crmPush.js";
+import {resolveOfferImage,offerPageUrl} from "../lib/telegramOfferMedia.js";
 import crypto from "node:crypto";
 const permittedOwner = value=>value===null||value==="manager"||STAFF_SLOTS.includes(value);
 const moneyOk = value=>Number.isFinite(Number(value))&&Number(value)>0&&Number(value)<=100000000;
@@ -37,7 +38,12 @@ function safeQuote(q) {
     crm_note:q.crm_note,created_at:q.created_at,crm_assigned_at:q.crm_assigned_at,
     sale_amount:q.sale_amount,sale_date:q.sale_date,converted_to_sale:q.converted_to_sale,
     meta_purchase_sent_at:q.meta_purchase_sent_at,crm_status_updated_at:q.crm_status_updated_at,
-    crm_product_image_path:q.crm_product_image_path||null};
+    crm_product_image_path:q.crm_product_image_path||null,
+    crm_product_image_url:q.crm_product_image_url||null,
+    crm_shipping_fee:q.crm_shipping_fee,crm_offer_number:q.crm_offer_number,
+    crm_offer_reference:q.crm_offer_reference,crm_product_page_url:q.crm_product_page_url,
+    crm_language:q.crm_language,crm_ad_source:q.crm_ad_source,crm_ad_support:q.crm_ad_support,
+    crm_ad_campaign:q.crm_ad_campaign,crm_ad_id:q.crm_ad_id};
 }
 async function metrics(actor,from,to) {
   const {data:staff,error:sError}=await db.from("whatsapp_staff").select("slot,display_name,work_start_date,monthly_target,active");
@@ -85,6 +91,14 @@ export default async function handler(req,res) {
         const {data:h,error:he}=await db.from("quote_crm_history").select("*").eq("quote_id",q.id).order("created_at",{ascending:false}).limit(40);
         if(he)throw he;
         let imageUrl=null;
+        if(q.crm_source==="telegram"&&!q.crm_product_image_path&&!q.crm_product_image_url&&!q.crm_image_checked_at&&q.crm_offer_number){
+          const remoteImage=await resolveOfferImage(q.crm_offer_number);
+          const {error:photoSaveError}=await db.from("quote_requests").update({
+            crm_product_image_url:remoteImage,crm_image_checked_at:new Date().toISOString()
+          }).eq("id",q.id);
+          if(photoSaveError)console.error("CRM PHOTO DISCOVERY",photoSaveError);
+          else q.crm_product_image_url=remoteImage;
+        }
         if(q.crm_product_image_path){
           const {data:img,error:imgError}=await db.storage.from("crm-product-images").createSignedUrl(q.crm_product_image_path,3600);
           if(imgError)console.error("CRM IMAGE SIGN",imgError);
@@ -102,6 +116,33 @@ export default async function handler(req,res) {
       return res.status(200).json({success:true,orders:(data||[]).map(safeQuote)});
     }
     const {action,id}=req.body||{};
+    if(action==="photo") {
+      if(!idOk(id))return bad(res,"Commande inconnue");
+      const {data:order,error:loadError}=await db.from("quote_requests")
+        .select("id,assigned_to,crm_product_image_path").eq("id",Number(id)).maybeSingle();
+      if(loadError)throw loadError;
+      if(!order||!managerOrOwner(actor,order.assigned_to))return bad(res,"Accès refusé",403);
+      const data=String(req.body?.image_data||"");
+      if(data.length>3000000)return bad(res,"Image trop volumineuse");
+      const match=/^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(data);
+      if(!match)return bad(res,"Photo JPG, PNG ou WEBP requise");
+      const bytes=Buffer.from(match[2],"base64");
+      if(!bytes.length||bytes.length>2*1024*1024)return bad(res,"Photo trop grande (2 Mo maximum)");
+      const jpeg=bytes[0]===255&&bytes[1]===216&&bytes[2]===255;
+      const png=bytes.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10]));
+      const webp=bytes.toString("ascii",0,4)==="RIFF"&&bytes.toString("ascii",8,12)==="WEBP";
+      if(!((match[1]==="image/jpeg"&&jpeg)||(match[1]==="image/png"&&png)||(match[1]==="image/webp"&&webp)))
+        return bad(res,"Format d'image invalide");
+      const ext=match[1]==="image/jpeg"?"jpg":match[1]==="image/png"?"png":"webp";
+      const photoPath="orders/"+crypto.randomUUID()+"."+ext;
+      const {error:uploadError}=await db.storage.from("crm-product-images").upload(photoPath,bytes,{contentType:match[1],upsert:false});
+      if(uploadError)throw uploadError;
+      const {error:saveError}=await db.from("quote_requests").update({crm_product_image_path:photoPath})
+        .eq("id",order.id);
+      if(saveError){await db.storage.from("crm-product-images").remove([photoPath]);throw saveError;}
+      if(order.crm_product_image_path)await db.storage.from("crm-product-images").remove([order.crm_product_image_path]);
+      return res.status(200).json({success:true});
+    }
     if(action==="create") {
       const {name,phone,city,product_name,total_price,source,source_detail,note,image_data:imageData}=req.body||{};
       if(!cleanText(name,150)||!validPhone(phone)||!cleanText(product_name,200))return bad(res,"Nom, téléphone marocain et produit sont obligatoires");
