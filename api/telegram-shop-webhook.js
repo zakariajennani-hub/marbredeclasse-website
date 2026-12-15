@@ -22,7 +22,9 @@ function parseShopOrder(input){
   if(!/Nouvelle demande\s*[—–-]\s*Marbre de Classe/i.test(text))return null;
   const name=clean(field(text,["Nom"]),150);
   const number=normalizePhone(field(text,["T[ée]l[ée]phone"]));
-  const product=clean(field(text,["Produit"]),240);
+  // Product descriptions may wrap onto multiple lines before "Prix :".
+  const productBlock=text.match(/^\s*Produit\s*:\s*([\s\S]*?)(?=^\s*Prix\s*:|$)/im);
+  const product=clean(productBlock?productBlock[1].replace(/\s+/g," "):field(text,["Produit"]),240);
   if(!name||!/^212\d{9}$/.test(number)||!product)return null;
   const rawRegion=clean(field(text,["R[ée]gion de livraison"]),120);
   const city=rawRegion.replace(/^R[ée]gion de\s+/i,"").trim();
