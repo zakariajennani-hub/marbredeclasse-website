@@ -11,6 +11,8 @@ export default async function handler(req,res) {
     if(String(me.username||"").toLowerCase()!==CRM_BOT_USERNAME.toLowerCase()) {
       return res.status(409).json({success:false,reason:"unexpected_bot"});
     }
+    // Enable Telegram's official Bot-to-Bot mode programmatically (Bot API setMySettings).
+    await callTelegram("setMySettings",{can_communicate_with_bots:true,can_read_all_group_messages:true});
     const {data:existing,error:loadError}=await db.from("telegram_crm_settings").select("*").eq("id",1).maybeSingle();
     if(loadError)throw loadError;
     const webhook=await callTelegram("getWebhookInfo");
