@@ -1,5 +1,6 @@
 import { getCrmActor,crmDb as db,STAFF_SLOTS,CRM_STATUS,REJECTION_REASONS,LEAD_SOURCES,normalizePhone,validPhone,validDay,managerOrOwner,cleanText } from "./_crmSecurity.js";
-import { uploadMetaPurchase } from "./update-quote-sale.js";
+import { id as offer14Id } from "../lib/offer14.js";
+import { uploadMetaPurchase, uploadGoogleAdsOfflineConversion } from "./update-quote-sale.js";
 import {queueCrmPush} from "../lib/crmPush.js";
 import {resolveOfferImage,offerPageUrl} from "../lib/telegramOfferMedia.js";
 import crypto from "node:crypto";
@@ -231,12 +232,26 @@ export default async function handler(req,res) {
       await db.from("quote_crm_history").insert({quote_id:old.id,old_status:old.crm_status,new_status:status,old_assigned_to:old.assigned_to,
         new_assigned_to:owner,follow_up_date:patch.crm_follow_up_date,rejection_reason:patch.crm_rejection_reason,
         note:patch.crm_note,changed_by:actor.label||actor.role});
+      let googleWarning = "";
+      if (status==="vendue" && saved.product_id===offer14Id && saved.crm_source==="site" &&
+          !saved.crm_created_by && saved.marketing_consent===true &&
+          !saved.google_offline_conversion_sent_at && (saved.gclid || saved.gbraid || saved.wbraid)) {
+        try {
+          const result = await uploadGoogleAdsOfflineConversion({quote:saved,saleAmount:Number(amount)});
+          if (!result?.results?.length) throw new Error("No conversion receipt");
+          const {error} = await db.from("quote_requests")
+            .update({google_offline_conversion_sent_at:new Date().toISOString()}).eq("id",saved.id);
+          if (error) throw error;
+        } catch {
+          googleWarning = "Vente enregistrée. Vérifier la synchronisation Google Ads.";
+        }
+      }
       let meta={meta:"non_applicable"};
       if(status==="vendue") {
         try{meta=await trackedPurchase(saved,Number(amount));}
         catch(error){console.error("TRACKING PURCHASE",error);meta={meta:"erreur",metaWarning:"Vente enregistrée, suivi Meta non disponible."};}
       }
-      return res.status(200).json({success:true,quote:safeQuote(saved),...meta});
+      return res.status(200).json({success:true,quote:safeQuote(saved),googleWarning,...meta});
     }
     return bad(res,"Action inconnue");
   }catch(error){console.error("ADMIN SALES ERROR",error);return bad(res,"Erreur du serveur",500);}

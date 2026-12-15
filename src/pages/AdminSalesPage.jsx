@@ -163,7 +163,7 @@ export default function AdminSalesPage(){
     try{
       const d=await request("",{method:"POST",body:JSON.stringify({action:"update",id:chosen.id,...form,confirm_sale:form.status==="vendue"})});
       const msg={envoye:"Conversion Purchase reçue par Meta.",deja_envoye:"Conversion déjà envoyée.",sans_consentement:"Aucune conversion Meta : consentement absent.",origine_manuelle:"Commande manuelle : aucune conversion Meta envoyée.",en_cours:"Conversion Meta déjà en traitement.",erreur:"Envoi Meta non confirmé."};
-      setNotice("Suivi enregistré. "+(msg[d.meta]||"")+(d.metaWarning?" "+d.metaWarning:""));
+      setNotice("Suivi enregistré. "+(msg[d.meta]||"")+(d.googleWarning?" "+d.googleWarning:"")+(d.metaWarning?" "+d.metaWarning:""));
       await Promise.all([fetchOrders(),fetchMetrics(),choose({id:chosen.id})]);
     }catch(e){setError(e.message);}
     finally{setBusy(false);}
@@ -301,7 +301,7 @@ export default function AdminSalesPage(){
               {chosen.crm_ad_support&&<p><b>Support :</b> {chosen.crm_ad_support}</p>}
               {chosen.crm_ad_campaign&&<p><b>Campagne :</b> {chosen.crm_ad_campaign}</p>}
               {chosen.crm_ad_id&&<p><b>Annonce :</b> {chosen.crm_ad_id}</p>}
-              {chosen.crm_product_page_url&&/^https:\/\/marbredeclasse\.shop\/offers\/\d+\/$/.test(chosen.crm_product_page_url)&&
+              {chosen.crm_product_page_url&&/^https:\/\/(?:marbredeclasse\.shop|www\.marbredeclasse\.com)\/offers\/\d+\/$/.test(chosen.crm_product_page_url)&&
                 <p><a href={chosen.crm_product_page_url} target="_blank" rel="noopener noreferrer">Voir la fiche produit originale</a></p>}
             </div>
             {(detailImage||chosen.crm_product_image_url)&&!imageBroken?

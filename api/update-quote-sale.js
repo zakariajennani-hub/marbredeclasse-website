@@ -59,6 +59,7 @@ const getGoogleAdsAccessToken = async () => {
     headers: {
       "Content-Type": "application/x-www-form-urlencoded",
     },
+    signal: AbortSignal.timeout(6000),
     body: new URLSearchParams({
       client_id: process.env.GOOGLE_ADS_CLIENT_ID,
       client_secret: process.env.GOOGLE_ADS_CLIENT_SECRET,
@@ -75,7 +76,7 @@ const getGoogleAdsAccessToken = async () => {
   return data.access_token;
 };
 
-const uploadGoogleAdsOfflineConversion = async ({ quote, saleAmount }) => {
+export const uploadGoogleAdsOfflineConversion = async ({ quote, saleAmount }) => {
   const customerId = process.env.GOOGLE_ADS_CUSTOMER_ID;
   const loginCustomerId = process.env.GOOGLE_ADS_LOGIN_CUSTOMER_ID;
   const developerToken = process.env.GOOGLE_ADS_DEVELOPER_TOKEN;
@@ -131,6 +132,7 @@ const uploadGoogleAdsOfflineConversion = async ({ quote, saleAmount }) => {
     `https://googleads.googleapis.com/${GOOGLE_ADS_API_VERSION}/customers/${customerId}:uploadClickConversions`,
     {
       method: "POST",
+      signal: AbortSignal.timeout(6000),
       headers,
       body: JSON.stringify({
         conversions: [conversion],

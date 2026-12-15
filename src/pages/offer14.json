@@ -1,0 +1,354 @@
+{
+  "fr": {
+    "deliveryRegionLabel": "Région de livraison",
+    "deliveryRegionPlaceholder": "Choisissez votre région",
+    "deliveryRegionRabat": "Région de Rabat — 290 DH",
+    "deliveryRegionCasablanca": "Région de Casablanca — 490 DH",
+    "deliveryRegionTangier": "Région de Tanger — 790 DH",
+    "deliveryRegionNador": "Nador et environs — 950 DH",
+    "deliveryRegionOther": "Autre ville ou région — 950 DH",
+    "deliveryRegionCustomLabel": "Votre ville ou région",
+    "deliveryRegionCustomPlaceholder": "Ex. : Marrakech, Fès…",
+    "allOffers": "Retour à la collection",
+    "delivery": "Livraison partout au Maroc",
+    "formTitle": "Ajouter vos informations",
+    "nameLabel": "Prénom",
+    "phoneLabel": "Téléphone",
+    "submit": "Commander maintenant",
+    "consent": "J’accepte d’être contacté(e) par Marbre de Classe au sujet de cet ensemble.",
+    "specsTitle": "Caractéristiques",
+    "deliveryTitle": "Livraison et paiement",
+    "deliveryCopy": "Livraison partout au Maroc. Disponibilité, frais, délais et paiement confirmés avec notre équipe avant la commande.",
+    "privacyTitle": "Vos données personnelles",
+    "stickyCta": "Ajouter vos informations",
+    "enlarge": "Agrandir la photo",
+    "previous": "Photo précédente",
+    "next": "Photo suivante",
+    "reviewsTitle": "Ils ont acheté cet ensemble",
+    "reviewsNoun": "avis",
+    "close": "Fermer",
+    "namePlaceholder": "Votre prénom",
+    "phonePlaceholder": "Votre numéro de téléphone",
+    "phoneError": "Saisissez un numéro valide pour le pays choisi.",
+    "sending": "Envoi en cours…",
+    "successTitle": "Merci, c’est bien reçu !",
+    "successCopy": "Notre équipe vous rappelle pour confirmer la disponibilité et la livraison.",
+    "title": "Table en marbre + 6 chaises bouclette | Marbre de Classe",
+    "headline": "Table en marbre\n+ 6 Chaises",
+    "dimensions": "160 × 90 cm",
+    "naturalStone": "Marbre crèma",
+    "fabricShort": "Bouclette antitache",
+    "tableLegsValue": "2 pieds cylindriques en bois",
+    "includedValue": "1 table + 6 chaises",
+    "photo1": "Table en marbre crèma avec 6 chaises crème en bouclette et pieds noirs",
+    "photo2": "Chaise crème en bouclette à dossier arrondi et pieds noirs",
+    "photo3": "Plateau en marbre crèma aux bords arrondis",
+    "photo4": "Pied cylindrique en bois clair de la table",
+    "reviews": [
+      [
+        "Je pensais devoir ressortir ma vieille table pour mes invités. La nouvelle est arrivée la veille, pile à temps !",
+        "Nadia K."
+      ],
+      [
+        "On est six à la maison. Le tabouret de la cuisine peut enfin rester à sa place !",
+        "Karim L."
+      ],
+      [
+        "On l’a offerte à mes parents. Ma mère a déjà prévu qui va s’asseoir où dimanche 😄",
+        "Fatima Z."
+      ],
+      [
+        "Avec mon petit qui court partout, j’apprécie les bords arrondis. Ça me fait un coin de table de moins à surveiller.",
+        "Hamza T."
+      ],
+      [
+        "Dans mon nouvel appart, j’avais un doute sur la place. Finalement je peux ouvrir la fenêtre en grand, même avec les chaises autour.",
+        "Youssef A."
+      ],
+      [
+        "J’ai surtout craqué pour les chaises en bouclette. On y est bien, même quand le café avec ma sœur dure deux heures.",
+        "Salma R."
+      ],
+      [
+        "Premier goûter, premier verre de thé renversé… J’ai essuyé tout de suite et la table est restée nickel.",
+        "Khadija M."
+      ],
+      [
+        "Avec mon salon en bois, ça rend vraiment bien.",
+        "Mehdi B."
+      ],
+      [
+        "Ma voisine va dire que je la copie. Bon, sur ce coup-là elle a raison 😅",
+        "Imane S."
+      ],
+      [
+        "Deuxième commande chez Marbre de Classe. Pour celle-ci, c’est madame qui a choisi.",
+        "Rachid M."
+      ],
+      [
+        "Premier ftour dessus, on a fini par rester à table jusqu’au thé.",
+        "Hind B."
+      ],
+      [
+        "Même la chaise côté mur, je peux la tirer sans tout déplacer. Ça se joue à peu de chose chez moi.",
+        "Oussama K."
+      ],
+      [
+        "Avec mon sol beige, j’avais peur que ça fasse tout fade. Les veines du marbre ressortent bien en fait.",
+        "Soukaina A."
+      ],
+      [
+        "On lui avait fait croire qu’on ramenait juste le gâteau. Ma sœur a pleuré en voyant la table.",
+        "Younes E."
+      ],
+      [
+        "Papi a déjà sa chaise préférée. Il la réclame même quand elle est prise.",
+        "Meriem F."
+      ],
+      [
+        "Samedi dernier on a débarrassé les assiettes et sorti les cartes. Personne n’a proposé de passer au salon.",
+        "Zakaria T."
+      ],
+      [
+        "Entre le cahier de maths et ma tasse, il reste même une place pour corriger la dictée.",
+        "Lamia H."
+      ],
+      [
+        "Du costaud. Mon frère qui m’a aidé à porter le plateau s’en souvient encore.",
+        "Reda C."
+      ],
+      [
+        "Parquet tout neuf ici, j’ai regardé sous les six chaises après une semaine. Nickel.",
+        "Sanaa O."
+      ],
+      [
+        "Les livreurs ont attendu que je vérifie le plateau tranquillement. J’ai apprécié.",
+        "Anas B."
+      ],
+      [
+        "Petite surprise en ouvrant le carton des chaises, le tissu est un peu plus chaud que sur mon écran. Je les garde avec plaisir.",
+        "Siham M."
+      ],
+      [
+        "Réponse sur WhatsApp pendant que j’avais encore le mètre à la main. Ça m’a décidé.",
+        "Omar H."
+      ],
+      [
+        "Le pied de mon ancienne table me rendait folle. Enfin un dîner où je peux couper mon steak sans faire danser les verres.",
+        "Sara K."
+      ],
+      [
+        "Achetée pour le bureau. Le coin réunion sert aussi pour le couscous du vendredi, elle fait les deux.",
+        "Ayoub L."
+      ],
+      [
+        "Maniaque des finitions ici. J’ai retourné une chaise pour regarder les coutures, rien qui pend.",
+        "Wissal E."
+      ],
+      [
+        "Validée par ma belle-mère. Ceux qui la connaissent comprendront.",
+        "Amine B."
+      ],
+      [
+        "Un petit éclat à l’arrivée, dommage. La personne qui m’a rappelée avait déjà vu ma photo, ça s’est réglé vite.",
+        "Dounia R."
+      ],
+      [
+        "Bien calé dans l’emballage. Vu les derniers kilomètres de piste jusqu’à la maison, ça comptait.",
+        "Ismail A."
+      ],
+      [
+        "Hier j’avais même pas mis de nappe. Avec les bougies qui se reflètent sur le plateau, ça faisait une jolie table à deux.",
+        "Houda T."
+      ],
+      [
+        "Chez IKEA on avait calculé la table puis les chaises une par une. Là, le prix de l’ensemble nous allait mieux.",
+        "Yassine M."
+      ],
+      [
+        "Après le déjeuner de l’Aïd, un chiffon avec juste de l’eau a suffi. Ça tombait bien, j’avais encore toute la vaisselle.",
+        "Ikram K."
+      ],
+      [
+        "Enfin des chaises où je sais quoi faire de mes jambes. Même en fin de repas je suis encore bien assis.",
+        "Nawfal E."
+      ]
+    ]
+  },
+  "ar": {
+    "deliveryRegionLabel": "جهة التوصيل",
+    "deliveryRegionPlaceholder": "اختاروا جهة التوصيل",
+    "deliveryRegionRabat": "جهة الرباط — ⁦290⁩ درهم",
+    "deliveryRegionCasablanca": "جهة الدار البيضاء — ⁦490⁩ درهم",
+    "deliveryRegionTangier": "جهة طنجة — ⁦790⁩ درهم",
+    "deliveryRegionNador": "الناضور ونواحيها — ⁦950⁩ درهم",
+    "deliveryRegionOther": "مدينة أو جهة أخرى — ⁦950⁩ درهم",
+    "deliveryRegionCustomLabel": "مدينتكم أو جهتكم",
+    "deliveryRegionCustomPlaceholder": "مثلاً: مراكش، فاس…",
+    "allOffers": "العودة إلى المجموعة",
+    "delivery": "التوصيل إلى جميع أنحاء المغرب",
+    "formTitle": "أضيفوا معلوماتكم",
+    "nameLabel": "الاسم",
+    "phoneLabel": "رقم الهاتف",
+    "submit": "اطلبوا الآن",
+    "consent": "أوافق على أن يتصل بي فريق Marbre de Classe بخصوص هذا الطقم.",
+    "specsTitle": "المواصفات",
+    "deliveryTitle": "التوصيل والدفع",
+    "deliveryCopy": "التوصيل إلى جميع أنحاء المغرب. نؤكد معكم التوفر والتكلفة والموعد وطريقة الدفع قبل تأكيد الطلب.",
+    "privacyTitle": "بياناتكم الشخصية",
+    "stickyCta": "أضيفوا معلوماتكم",
+    "enlarge": "تكبير الصورة",
+    "previous": "الصورة السابقة",
+    "next": "الصورة التالية",
+    "reviewsTitle": "شراو هاد الطقم",
+    "reviewsNoun": "آراء",
+    "close": "إغلاق",
+    "namePlaceholder": "الاسم الشخصي",
+    "phonePlaceholder": "رقم الهاتف",
+    "phoneError": "يرجى إدخال رقم صحيح للبلد المختار.",
+    "sending": "جارٍ الإرسال…",
+    "successTitle": "شكراً، توصلنا بطلبكم!",
+    "successCopy": "سيتصل بكم فريقنا لتأكيد التوفر وتفاصيل التوصيل.",
+    "title": "طاولة رخام مع 6 كراسي بوكليه | Marbre de Classe",
+    "headline": "طاولة رخام\nمع 6 كراسي",
+    "dimensions": "160 × 90 سم",
+    "naturalStone": "رخام كريما",
+    "fabricShort": "بوكليه مقاوم للبقع",
+    "tableLegsValue": "قاعدتان أسطوانيتان من الخشب",
+    "includedValue": "1 طاولة + 6 كراسي",
+    "photo1": "طاولة رخام كريما مع 6 كراسي كريمية بقماش بوكليه وأرجل سوداء",
+    "photo2": "كرسي كريمي بقماش بوكليه ومسند منحني وأرجل سوداء",
+    "photo3": "سطح رخام كريما بحواف مستديرة",
+    "photo4": "قاعدة الطاولة الأسطوانية من الخشب الفاتح",
+    "reviews": [
+      [
+        "صراحة ما توقعتهاش توصل بهاد الزربة. لحقت نفرشها قبل ما يجيو ضيافي",
+        "Nadia K."
+      ],
+      [
+        "حنا ستة فالدار، وأخيرا حتى واحد ما بقاش كيجر كرسي من الكوزينة!",
+        "Karim L."
+      ],
+      [
+        "خديناها هدية للواليدين. مّي من نهار جاتها وهي كتسولنا إمتى غادي تجيو كاملين نتغداو عندي؟",
+        "Fatima Z."
+      ],
+      [
+        "كثر حاجة عجباتني فيها هي الشكل البيضاوي. وليدي كيدور عليها وأنا هاني شوية من دوك القنات",
+        "Hamza T."
+      ],
+      [
+        "كنت حاسبها غادي تضيق ليا الدار، ولكن دازت مزيان حدا الشرجم. وباقي كندوز من حداها مرتاح",
+        "Youssef A."
+      ],
+      [
+        "أنا اللي شدوني هما الكراسا، داك الثوب ديالهم رطيب فاللمسة. بقيت گالسة كنهضر مع ختي حتى برد أتاي",
+        "Salma R."
+      ],
+      [
+        "تكب ليا أتاي فوق الرخام أول نهار! مسحتو دغيا وما بقا حتى أثر",
+        "Khadija M."
+      ],
+      [
+        "مع الصالون ديالي جات هي هاديك بالضبط 👌",
+        "Mehdi B."
+      ],
+      [
+        "جارتي هي اللي ورتني هاد الطقم. شفتو عندها وعرفت شنو ناخد.",
+        "Imane S."
+      ],
+      [
+        "رجعت عندكم للمرة الثانية، هاد المرة خديت الطبلة بالكراسا ديالها.",
+        "Rachid M."
+      ],
+      [
+        "فالفطور كنحط الشباكية والتمر فالوسط، وكل واحد كيوصل للي بغا.",
+        "Hind B."
+      ],
+      [
+        "الشقة ديالي صغيرة وكنت خايف تضيق عليا. صدق الشكل البيضاوي مخلي ليا فين ندوز.",
+        "Oussama K."
+      ],
+      [
+        "لون الرخام جا مع الزليج ديالي بحال إلا ختاريتهم بجوج فنهار واحد.",
+        "Soukaina A."
+      ],
+      [
+        "تشاركنا أنا وخوتي فهاد الهدية لعرس ختنا. بقات كتقول لينا كيفاش عرفتو شنو بغيت.",
+        "Younes E."
+      ],
+      [
+        "جداتي ملي جات عندي دازت يدها على الرخام وقالت ليا بحال طبلة دارنا بكري.",
+        "Meriem F."
+      ],
+      [
+        "صحابي كيجيو عندي كل سبت للعشا. دابا كيبقاو تما كيلعبو الكارطة حتى كنعس أنا.",
+        "Zakaria T."
+      ],
+      [
+        "ولادي ولاو كيفرشو دفاترهم فوقها منين كيرجعو من المدرسة. كل واحد شاد جيهة.",
+        "Lamia H."
+      ],
+      [
+        "ملي عاونت ندخل الرخامة للدار عاد فهمت شحال تقيلة. الطبلة واقفة مزيان فبلاصتها.",
+        "Reda C."
+      ],
+      [
+        "الباركي كان هامني كثر من الطبلة بصراحة. كنجبد الكراسا كل نهار وما بان حتى خط.",
+        "Sanaa O."
+      ],
+      [
+        "الدراري ديال التوصيل سولوني فين بغيتها قبل ما يحطوها. ناس مؤدبين الله يعطيهم الصحة.",
+        "Anas B."
+      ],
+      [
+        "فالصور حسبت البوكليت فاتح كثر. فالدار بان ليا مايل للبيج وعجبني هكا.",
+        "Siham M."
+      ],
+      [
+        "سولتهم واش الكراسا كيدخلو تحت الطبلة. جاوبوني دغيا وأنا باقي كنقيس البلاصة.",
+        "Omar H."
+      ],
+      [
+        "شحال هادي خديت طبلة رخيصة من بلاصة خرى وبقات كتتهز. مع هادي تهنيت من الورقة المطوية تحت الرجل.",
+        "Sara K."
+      ],
+      [
+        "خديناها للبيرو باش نتلاقاو فيها مع الكليان. كتبدل شوية على طوابل الاجتماعات اللي ولفنا.",
+        "Ayoub L."
+      ],
+      [
+        "الخياطة ديال البوكليت نقية حتى من اللور. هادي أول حاجة كنشوف فالكراسا.",
+        "Wissal E."
+      ],
+      [
+        "حماتي دخلات وشافت الطبلة وقالت لبنتها هاد المرة راجلك عرف يختار 😂",
+        "Amine B."
+      ],
+      [
+        "لقيت تقريشة صغيرة فجنب الرخامة. صيفطت ليهم تصويرة وتفاهمنا على الحل بلا صداع.",
+        "Dounia R."
+      ],
+      [
+        "ديناها للدار ديالنا فالعروبية. حتى من بعد ديك الطريق كلها حلينا التغليف ولقينا الرخام صحيح.",
+        "Ismail A."
+      ],
+      [
+        "جوج شمعات فوق الرخام وصافي. طولنا فالعشا ديال ذكرى زواجنا بحال أول مرة خرجنا فيها.",
+        "Houda T."
+      ],
+      [
+        "درنا دورة فالمحلات قبل ما نطلبوها. بهاد الثمن ومعاها ستة كراسا بان لينا الحساب مزيان.",
+        "Yassine M."
+      ],
+      [
+        "نهار العيد حطيناها فوسط الصالون الكبير ديال الفيلا. جات كيفما شفتها فالتصاور.",
+        "Ikram K."
+      ],
+      [
+        "طولي متر وتسعين وكنرد بالي للكراسا فين ما مشيت. هادو مرتاح فيهم وما كيتسمع حتى صرير.",
+        "Nawfal E."
+      ]
+    ]
+  }
+}

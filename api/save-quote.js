@@ -1,4 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
+import { buildRequest, id as offerId } from "../lib/offer14.js";
 import crypto from "node:crypto";
 import {queueCrmPush} from "../lib/crmPush.js";
 
@@ -99,7 +100,13 @@ export default async function handler(req, res) {
   }
 
   try {
-    const body = req.body || {};
+    const input = req.body || {};
+    const isOffer = input.offer === "14" || input.product_id === offerId;
+    if (isOffer && process.env.VERCEL_ENV === "preview") {
+      return res.status(403).json({success:false,error:"Aperçu uniquement."});
+    }
+    const body = isOffer ? buildRequest(input) : input;
+    if (!body) return res.status(400).json({success:false,error:"Offre invalide."});
     const clientName = clean(body.client_name, 180);
     const phone = clean(body.phone, 40);
     const city = clean(body.city, 160);
@@ -135,9 +142,20 @@ export default async function handler(req, res) {
       marketing_consent: consent,
     };
 
+    // A retry after a lost response must reuse the original CRM reference.
+    if (isOffer) {
+      const {data: previous,error: lookupError} = await supabase.from("quote_requests")
+        .select("id,product_name,product_category,total_price,status")
+        .eq("product_id",offerId).eq("phone",phone)
+        .eq("order_data->>requestId",order.requestId).limit(1).maybeSingle();
+      if (lookupError) throw lookupError;
+      if (previous) return res.status(200).json({success:true,quote:previous,replayed:true});
+    }
+
     const { data: quote, error } = await supabase
       .from("quote_requests")
       .insert({
+        ...(isOffer ? body.crm : {}),
         name: clientName,
         area: city,
         client_name: clientName,
