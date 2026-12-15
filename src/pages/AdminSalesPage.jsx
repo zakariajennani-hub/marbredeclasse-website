@@ -26,6 +26,7 @@ export default function AdminSalesPage(){
   const [search,setSearch]=useState(""),[from,setFrom]=useState(""),[to,setTo]=useState(""),[dateBasis,setDateBasis]=useState(()=>localStorage.getItem(ADMIN_KEY)?"received":"assigned");
   const [newLead,setNewLead]=useState(emptyLead),[showCreate,setShowCreate]=useState(false),[busy,setBusy]=useState(false);
   const [newImage,setNewImage]=useState(""),[detailImage,setDetailImage]=useState(null);
+  const [detailPhotoData,setDetailPhotoData]=useState(""),[imageBroken,setImageBroken]=useState(false);
   const [error,setError]=useState(""),[notice,setNotice]=useState("");
   const [teamSettings,setTeamSettings]=useState({});
   const isManager=Boolean(admin),logged=Boolean(admin||staff?.token),role=isManager?"manager":staff?.staff?.slot;
@@ -98,12 +99,13 @@ export default function AdminSalesPage(){
     setError("");setNotice("");
     try{
       const d=await request("?id="+q.id);
-      setChosen(d.quote);setForm(formFrom(d.quote));setHistory(d.history||[]);setDetailImage(d.imageUrl||null);
+      setChosen(d.quote);setForm(formFrom(d.quote));setHistory(d.history||[]);setDetailImage(d.imageUrl||null);setDetailPhotoData("");setImageBroken(false);
     }catch(e){setError(e.message);}
   }
-  async function chooseProductImage(event) {
+  async function chooseProductImage(event,target="new") {
+    const savePhoto=target==="detail"?setDetailPhotoData:setNewImage;
     const file=event.target.files?.[0];
-    if(!file){setNewImage("");return;}
+    if(!file){savePhoto("");return;}
     if(!["image/jpeg","image/png","image/webp"].includes(file.type)){
       setError("Choisissez une photo JPG, PNG ou WEBP.");return;
     }
@@ -129,8 +131,18 @@ export default function AdminSalesPage(){
       context.drawImage(photo,0,0,canvas.width,canvas.height);
       const optimized=canvas.toDataURL("image/jpeg",0.76);
       if(optimized.length>2900000)throw Error("Photo trop grande après compression. Choisissez une photo plus petite.");
-      setNewImage(optimized);setError("");
-    }catch(error){setError(error.message);setNewImage("");}
+      savePhoto(optimized);setError("");
+    }catch(error){setError(error.message);savePhoto("");}
+  }
+  async function uploadSelectedPhoto(){
+    if(!chosen||!detailPhotoData||busy)return;
+    setBusy(true);setError("");setNotice("");
+    try{
+      await request("",{method:"POST",body:JSON.stringify({action:"photo",id:chosen.id,image_data:detailPhotoData})});
+      setNotice("Photo du produit enregistrée et visible par la vendeuse.");
+      await choose({id:chosen.id});
+    }catch(error){setError(error.message);}
+    finally{setBusy(false);}
   }
   async function createLead(e){
     e.preventDefault();if(busy)return;
@@ -259,6 +271,8 @@ export default function AdminSalesPage(){
         {filtered.map(q=><button key={q.id} type="button" className={"sales-order "+(chosen?.id===q.id?"selected":"")} onClick={()=>choose(q)}>
           <div><strong>#{q.id} · {q.name}</strong><span>{label(STATUS,q.crm_status)}</span></div>
           <small>{q.phone} · {q.product_name||"Produit non précisé"}</small>
+          {q.total_price!=null&&<small>Produit : {money(q.total_price)}{q.crm_shipping_fee!=null?" · Livraison : "+money(q.crm_shipping_fee):""}</small>}
+          {q.total_price!=null&&q.crm_shipping_fee!=null&&<strong className="sales-order-total">Total : {money(Number(q.total_price)+Number(q.crm_shipping_fee))}</strong>}
           <small>{q.crm_source==="site"?"Site web":label(SOURCES,q.crm_source)} · {q.assigned_to?label(OWNERS,q.assigned_to):"🔒 Non attribué"}</small>
           <small>Reçue : {q.created_at?new Date(q.created_at).toLocaleString("fr-FR"):"—"}</small>
           {q.crm_assigned_at&&<small>Attribuée : {new Date(q.crm_assigned_at).toLocaleString("fr-FR")}</small>}
@@ -268,7 +282,39 @@ export default function AdminSalesPage(){
       </aside>
       <section className="sales-order-detail">
         {!chosen?<div className="sales-empty">Sélectionnez une commande pour la traiter et l'attribuer.</div>:<form onSubmit={saveOrder}>
-          <div className="sales-detail-heading"><h2>Commande #{chosen.id}</h2><strong>{chosen.name}</strong><p>{chosen.phone} · {chosen.city||"Ville à confirmer"}</p><p>{chosen.product_name}</p>{detailImage&&<img src={detailImage} alt="Photo du produit associé à la commande" className="sales-photo-preview"/>}</div>
+          <div className="sales-detail-heading">
+            <h2>Commande #{chosen.id}</h2>
+            <strong>{chosen.name}</strong>
+            <p><a href={"tel:+"+String(chosen.phone||"").replace(/\D/g,"")}>{chosen.phone}</a> · {chosen.city||"Ville à confirmer"}</p>
+            <p>{chosen.product_name}</p>
+            <div className="sales-order-summary">
+              <div><span>Prix du produit</span><strong>{chosen.total_price!=null?money(chosen.total_price):"À confirmer"}</strong></div>
+              <div><span>Frais de livraison</span><strong>{chosen.crm_shipping_fee!=null?money(chosen.crm_shipping_fee):"À confirmer"}</strong></div>
+              <div className="sales-order-grand-total"><span>Total estimé avec livraison</span><strong>{chosen.total_price!=null&&chosen.crm_shipping_fee!=null?money(Number(chosen.total_price)+Number(chosen.crm_shipping_fee)):"À confirmer"}</strong></div>
+            </div>
+            <div className="sales-order-metadata">
+              {chosen.crm_offer_number&&<p><b>Offre :</b> {chosen.crm_offer_number}</p>}
+              {chosen.crm_offer_reference&&<p><b>Référence :</b> {chosen.crm_offer_reference}</p>}
+              {chosen.crm_language&&<p><b>Langue :</b> {chosen.crm_language}</p>}
+              <p><b>Source :</b> {label(SOURCES,chosen.crm_source)}</p>
+              {chosen.crm_ad_source&&<p><b>Source publicitaire :</b> {chosen.crm_ad_source}</p>}
+              {chosen.crm_ad_support&&<p><b>Support :</b> {chosen.crm_ad_support}</p>}
+              {chosen.crm_ad_campaign&&<p><b>Campagne :</b> {chosen.crm_ad_campaign}</p>}
+              {chosen.crm_ad_id&&<p><b>Annonce :</b> {chosen.crm_ad_id}</p>}
+              {chosen.crm_product_page_url&&/^https:\/\/marbredeclasse\.shop\/offers\/\d+\/$/.test(chosen.crm_product_page_url)&&
+                <p><a href={chosen.crm_product_page_url} target="_blank" rel="noopener noreferrer">Voir la fiche produit originale</a></p>}
+            </div>
+            {(detailImage||chosen.crm_product_image_url)&&!imageBroken?
+              <img src={detailImage||chosen.crm_product_image_url} alt={"Photo réelle : "+chosen.product_name} className="sales-photo-preview sales-order-product-photo" referrerPolicy="no-referrer" onError={()=>setImageBroken(true)}/>:
+              <p className="sales-photo-missing">Photo non disponible automatiquement. Vous pouvez ajouter la photo exacte du produit ci-dessous.</p>}
+            <div className="sales-photo-upload">
+              <label>Ajouter ou remplacer la photo du produit
+                <input type="file" accept="image/jpeg,image/png,image/webp" onChange={event=>chooseProductImage(event,"detail")}/>
+              </label>
+              {detailPhotoData&&<><img src={detailPhotoData} alt="Aperçu de la photo à enregistrer" className="sales-photo-preview"/>
+                <button type="button" disabled={busy} onClick={uploadSelectedPhoto}>Enregistrer la photo</button></>}
+            </div>
+          </div>
           <div className="sales-form-grid">
             <label>Statut<select value={form.status} onChange={e=>setForm(p=>({...p,status:e.target.value}))}>{STATUS.map(([v,n])=><option key={v} value={v}>{n}</option>)}</select></label>
             <label>Responsable<select value={isManager?form.assigned_to:role} disabled={!isManager} onChange={e=>setForm(p=>({...p,assigned_to:e.target.value}))}>
