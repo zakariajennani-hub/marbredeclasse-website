@@ -1,6 +1,7 @@
 import {crmDb as db,normalizePhone} from "./_crmSecurity.js";
 import {queueCrmPush} from "../lib/crmPush.js";
 import crypto from "node:crypto";
+import {telegramWebhookSecret,SHOP_BOT_USERNAME} from "../lib/telegramCrmConfig.js";
 
 const MAX_BODY=12000;
 const field=(text,keys)=>{
@@ -41,18 +42,19 @@ const respond=(res,status=200)=>res.status(status).json({ok:true});
 export default async function handler(req,res){
   res.setHeader("Cache-Control","no-store");
   if(req.method!=="POST")return res.status(405).json({ok:false});
-  const secret=process.env.TELEGRAM_CRM_WEBHOOK_SECRET;
-  const groupId=process.env.TELEGRAM_CRM_GROUP_ID;
-  if(!secret||!groupId)return res.status(503).json({ok:false});
+  let secret;
+  try {secret=telegramWebhookSecret();} catch{return res.status(503).json({ok:false});}
   const received=req.headers["x-telegram-bot-api-secret-token"];
   if(typeof received!=="string"||received.length!==secret.length||
     !crypto.timingSafeEqual(Buffer.from(received),Buffer.from(secret)))return res.status(401).json({ok:false});
   try{
     const msg=req.body?.message||req.body?.channel_post;
-    if(!msg||String(msg.chat?.id)!==String(groupId))return respond(res);
+    const {data:settings,error:configError}=await db.from("telegram_crm_settings").select("chat_id").eq("id",1).maybeSingle();
+    if(configError)throw configError;
+    if(!settings||!msg||String(msg.chat?.id)!==String(settings.chat_id))return respond(res);
     const sender=String(msg.from?.username||"").toLowerCase();
     // Reject human or unrelated bot posts. In this group, only the named shop bot sends orders.
-    if(!msg.from?.is_bot||sender!=="marbredeclasseshop")return respond(res);
+    if(!msg.from?.is_bot||sender!==SHOP_BOT_USERNAME)return respond(res);
     const messageId=Number(msg.message_id);
     if(!Number.isSafeInteger(messageId))return respond(res);
     const parsed=parseShopOrder(msg.text||msg.caption||"");
