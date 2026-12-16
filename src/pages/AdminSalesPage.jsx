@@ -12,6 +12,39 @@ const REASONS=[["prix","Prix trop élevé"],["livraison","Délai de livraison"],
 const today=()=>new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10);
 const money=n=>Number(n||0).toLocaleString("fr-FR").replace(/[\u202f\u00a0]/g," ")+" DH";
 const label=(options,value)=>options.find(x=>x[0]===value)?.[1]||value||"—";
+
+// Distinguer le domaine du site de la provenance publicitaire (deux informations différentes).
+const originSite=q=>{
+  const evidence=[q.crm_product_page_url,q.landing_page,q.crm_source_detail].filter(Boolean).join(" ").toLowerCase();
+  if(q.crm_source==="telegram"||evidence.includes("marbredeclasse.shop"))return "shop";
+  if(evidence.includes("marbredeclasse.com")||q.crm_source==="site")return "com";
+  return "other";
+};
+const adPlatform=q=>{
+  const source=String(q.crm_ad_source||q.utm_source||"").trim().toLowerCase();
+  const support=String(q.crm_ad_support||q.utm_medium||"").trim().toLowerCase();
+  const hasPaid=/\b(paid|cpc|ppc|ads|ad|sponsored|pmax|display|search|paid_social)\b/.test(support);
+  const google=Boolean(q.has_google_click)||/\b(google_ads|googleads|adwords|pmax)\b/.test(source)||
+    ((/^(google|gads|youtube)$/.test(source))&&(hasPaid||Boolean(q.crm_ad_campaign)));
+  const meta=/\b(meta_ads|facebook_ads|instagram_ads)\b/.test(source)||
+    ((/^(ig|fb|meta|instagram|facebook)$/.test(source))&&(hasPaid||Boolean(q.crm_ad_campaign)));
+  if(google&&meta)return "unknown";
+  if(google)return "google";
+  if(meta)return "meta";
+  return "unknown";
+};
+const SourceBadges=({order})=>{
+  const site=originSite(order),platform=adPlatform(order);
+  return <span className="sales-source-badges">
+    <span className={"sales-origin-badge sales-origin-"+site} title="Site de réception de la commande">
+      {site==="com"?"🌐 MARBREDECLASSE.COM":site==="shop"?"🛍 MARBREDECLASSE.SHOP":"◌ Autre canal"}
+    </span>
+    <span className={"sales-ad-badge sales-ad-"+platform} title={platform==="unknown"?"Aucune preuve fiable d'une campagne Meta ou Google Ads": "Source publicitaire identifiée"}>
+      {platform==="meta"?"Ⓜ Meta Ads":platform==="google"?"Ⓖ Google Ads":"◌ Pub non identifiée"}
+    </span>
+  </span>;
+};
+
 const emptyLead={name:"",phone:"",city:"",product_name:"",total_price:"",source:"recommandation",source_detail:"",note:""};
 const formFrom=q=>({status:q?.crm_status||"nouveau",assigned_to:q?.assigned_to||"",follow_up_date:q?.crm_follow_up_date||"",
   rejection_reason:q?.crm_rejection_reason||"",rejection_other:q?.crm_rejection_other||"",note:q?.crm_note||"",sale_amount:q?.sale_amount==null?"":String(q.sale_amount)});
@@ -23,6 +56,7 @@ export default function AdminSalesPage(){
   const [orders,setOrders]=useState([]),[metrics,setMetrics]=useState([]),[team,setTeam]=useState([]);
   const [chosen,setChosen]=useState(null),[history,setHistory]=useState([]),[form,setForm]=useState(formFrom(null));
   const [sourceFilter,setSourceFilter]=useState("all"),[ownerFilter,setOwnerFilter]=useState("all"),[statusFilter,setStatusFilter]=useState("all");
+  const [siteFilter,setSiteFilter]=useState("all"),[adFilter,setAdFilter]=useState("all");
   const [search,setSearch]=useState(""),[from,setFrom]=useState(""),[to,setTo]=useState(""),[dateBasis,setDateBasis]=useState(()=>localStorage.getItem(ADMIN_KEY)?"received":"assigned");
   const [newLead,setNewLead]=useState(emptyLead),[showCreate,setShowCreate]=useState(false),[busy,setBusy]=useState(false);
   const [newImage,setNewImage]=useState(""),[detailImage,setDetailImage]=useState(null);
@@ -77,8 +111,10 @@ export default function AdminSalesPage(){
     const text=[q.name,q.phone,q.city,q.product_name,q.id].join(" ").toLowerCase();
     return text.includes(search.toLowerCase())&&(statusFilter==="all"||q.crm_status===statusFilter)
       &&(sourceFilter==="all"||q.crm_source===sourceFilter)
+      &&(siteFilter==="all"||originSite(q)===siteFilter)
+      &&(adFilter==="all"||adPlatform(q)===adFilter)
       &&(ownerFilter==="all"||q.assigned_to===ownerFilter||(ownerFilter==="none"&&!q.assigned_to));
-  }),[orders,search,statusFilter,sourceFilter,ownerFilter]);
+  }),[orders,search,statusFilter,sourceFilter,siteFilter,adFilter,ownerFilter]);
   async function login(e){
     e.preventDefault();setError("");
     try{
@@ -258,7 +294,9 @@ export default function AdminSalesPage(){
     <section className="sales-filters">
       <label>Recherche<input type="search" placeholder="Nom, téléphone, n°..." value={search} onChange={e=>setSearch(e.target.value)}/></label>
       <label>Statut<select value={statusFilter} onChange={e=>setStatusFilter(e.target.value)}><option value="all">Tous les statuts</option>{STATUS.map(([v,n])=><option key={v} value={v}>{n}</option>)}</select></label>
-      <label>Source<select value={sourceFilter} onChange={e=>setSourceFilter(e.target.value)}><option value="all">Toutes les sources</option><option value="site">Site web</option>{SOURCES.map(([v,n])=><option key={v} value={v}>{n}</option>)}</select></label>
+      <label>Canal<select value={sourceFilter} onChange={e=>setSourceFilter(e.target.value)}><option value="all">Tous les canaux</option>{SOURCES.map(([v,n])=><option key={v} value={v}>{n}</option>)}</select></label>
+      <label>Site de commande<select value={siteFilter} onChange={e=>setSiteFilter(e.target.value)}><option value="all">Tous les sites</option><option value="com">MARBREDECLASSE.COM</option><option value="shop">MARBREDECLASSE.SHOP</option><option value="other">Autres canaux</option></select></label>
+      <label>Origine publicitaire<select value={adFilter} onChange={e=>setAdFilter(e.target.value)}><option value="all">Toutes les publicités</option><option value="meta">Meta Ads</option><option value="google">Google Ads</option><option value="unknown">Non identifiée</option></select></label>
       {isManager&&<label>Responsable<select value={ownerFilter} onChange={e=>setOwnerFilter(e.target.value)}><option value="all">Toute l'équipe</option><option value="none">Non attribué</option>{OWNERS.filter(([v])=>v).map(([v,n])=><option key={v} value={v}>{n}</option>)}</select></label>}
       <label>Filtrer selon<select value={dateBasis} onChange={e=>setDateBasis(e.target.value)}><option value="assigned">Date d'attribution</option><option value="received">Date de réception</option></select></label>
       <label>Du<input type="date" value={from} onChange={e=>setFrom(e.target.value)}/></label>
@@ -273,7 +311,8 @@ export default function AdminSalesPage(){
           <small>{q.phone} · {q.product_name||"Produit non précisé"}</small>
           {q.total_price!=null&&<small>Produit : {money(q.total_price)}{q.crm_shipping_fee!=null?" · Livraison : "+money(q.crm_shipping_fee):""}</small>}
           {q.total_price!=null&&q.crm_shipping_fee!=null&&<strong className="sales-order-total">Total : {money(Number(q.total_price)+Number(q.crm_shipping_fee))}</strong>}
-          <small>{q.crm_source==="site"?"Site web":label(SOURCES,q.crm_source)} · {q.assigned_to?label(OWNERS,q.assigned_to):"🔒 Non attribué"}</small>
+          <SourceBadges order={q}/>
+          <small>{q.assigned_to?label(OWNERS,q.assigned_to):"🔒 Non attribué"}</small>
           <small>Reçue : {q.created_at?new Date(q.created_at).toLocaleString("fr-FR"):"—"}</small>
           {q.crm_assigned_at&&<small>Attribuée : {new Date(q.crm_assigned_at).toLocaleString("fr-FR")}</small>}
           {q.crm_status==="reportee"&&q.crm_follow_up_date&&<small>📅 Rappel : {q.crm_follow_up_date}</small>}
@@ -296,7 +335,8 @@ export default function AdminSalesPage(){
               {chosen.crm_offer_number&&<p><b>Offre :</b> {chosen.crm_offer_number}</p>}
               {chosen.crm_offer_reference&&<p><b>Référence :</b> {chosen.crm_offer_reference}</p>}
               {chosen.crm_language&&<p><b>Langue :</b> {chosen.crm_language}</p>}
-              <p><b>Source :</b> {label(SOURCES,chosen.crm_source)}</p>
+              <p><b>Canal :</b> {label(SOURCES,chosen.crm_source)}</p>
+              <SourceBadges order={chosen}/>
               {chosen.crm_ad_source&&<p><b>Source publicitaire :</b> {chosen.crm_ad_source}</p>}
               {chosen.crm_ad_support&&<p><b>Support :</b> {chosen.crm_ad_support}</p>}
               {chosen.crm_ad_campaign&&<p><b>Campagne :</b> {chosen.crm_ad_campaign}</p>}
