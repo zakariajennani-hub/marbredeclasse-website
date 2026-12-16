@@ -18,3 +18,14 @@
 .sales-photo-upload label{display:flex;flex-direction:column;gap:8px;font-size:12px;font-weight:650}
 .sales-photo-upload input{width:100%;max-width:100%;font-size:12px}
 .sales-photo-upload button{margin-top:8px}
+
+/* Deux dimensions indépendantes : site de commande et plateforme publicitaire */
+.sales-source-badges{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:3px 0 5px}
+.sales-source-badges .sales-origin-badge,.sales-source-badges .sales-ad-badge{display:inline-flex;align-items:center;min-height:25px;max-width:100%;box-sizing:border-box;border:1px solid transparent;border-radius:7px;padding:4px 8px;font-size:11px;line-height:1.3;letter-spacing:.08px;font-weight:750;white-space:normal;overflow-wrap:anywhere}
+.sales-origin-com{background:#ece6da;color:#5c4930;border-color:#dbcbb4!important}
+.sales-origin-shop{background:#e8f2ed;color:#246a4e;border-color:#c7e2d3!important}
+.sales-origin-other{background:#f2f1ee;color:#75736e;border-color:#e2dfd8!important}
+.sales-ad-meta{background:#e7edff;color:#214aad;border-color:#c5d5fd!important}
+.sales-ad-google{background:#fef0d8;color:#80500e;border-color:#f0d7a4!important}
+.sales-ad-unknown{background:#f3f3f3;color:#696969;border-color:#e2e2e2!important}
+@media(max-width:650px){.sales-source-badges{gap:5px}.sales-source-badges .sales-origin-badge,.sales-source-badges .sales-ad-badge{font-size:10.5px;padding:4px 6px}}
