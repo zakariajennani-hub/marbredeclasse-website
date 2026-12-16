@@ -44,7 +44,12 @@ function safeQuote(q) {
     crm_shipping_fee:q.crm_shipping_fee,crm_offer_number:q.crm_offer_number,
     crm_offer_reference:q.crm_offer_reference,crm_product_page_url:q.crm_product_page_url,
     crm_language:q.crm_language,crm_ad_source:q.crm_ad_source,crm_ad_support:q.crm_ad_support,
-    crm_ad_campaign:q.crm_ad_campaign,crm_ad_id:q.crm_ad_id};
+    crm_ad_campaign:q.crm_ad_campaign,crm_ad_id:q.crm_ad_id,
+    utm_source:q.utm_source||null,utm_medium:q.utm_medium||null,
+    utm_campaign:q.utm_campaign||null,
+    has_google_click:Boolean(q.gclid||q.gbraid||q.wbraid),
+    has_meta_click:Boolean(q.fbclid||q.fbc),
+    landing_page:q.landing_page||null};
 }
 async function metrics(actor,from,to) {
   const {data:staff,error:sError}=await db.from("whatsapp_staff").select("slot,display_name,work_start_date,monthly_target,active");
