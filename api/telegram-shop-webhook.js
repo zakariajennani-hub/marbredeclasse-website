@@ -18,7 +18,7 @@ const getMoney=value=>{
   const n=Number(String(value||"").replace(/\bDH\b/gi,"").replace(/[\s\u00a0\u202f,]/g,""));
   return Number.isFinite(n)&&n>=0&&n<=100000000?n:null;
 };
-function parseShopOrder(input){
+export function parseShopOrder(input){
   const text=String(input||"").slice(0,MAX_BODY);
   if(!/Nouvelle demande\s*[—–-]\s*Marbre de Classe/i.test(text))return null;
   const name=clean(field(text,["Nom"]),150);
