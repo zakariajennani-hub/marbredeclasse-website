@@ -231,7 +231,7 @@ export default function AdminSalesPage(){
 
   return <main className="sales-page">
     <header className="sales-page-header">
-      <div><small>MARBRE DE CLASSE · CRM</small><h1>Commandes & performance</h1><p>{isManager?"Répartition des nouveaux contacts et pilotage des vendeuses.":"faridaSharedView?"Tous les contacts visibles ; traitement réservé aux commandes attribuées.":"Vos commandes attribuées, rappels et chiffre d'affaires."}</p></div>
+      <div><small>MARBRE DE CLASSE · CRM</small><h1>Commandes & performance</h1><p>{isManager?"Répartition des nouveaux contacts et pilotage des vendeuses.":faridaSharedView?"Tous les contacts visibles ; traitement réservé aux commandes attribuées.":"Vos commandes attribuées, rappels et chiffre d'affaires."}</p></div>
       <div className="sales-header-actions"><Link to="/admin/whatsapp">Conversations WhatsApp</Link><button type="button" onClick={()=>setShowCreate(!showCreate)}>+ Nouvelle commande</button><button type="button" onClick={()=>{fetchOrders();fetchMetrics();}}>Actualiser</button><button type="button" onClick={logout}>Déconnexion</button></div>
     </header>
     {error&&<div role="alert" className="sales-error">{error}</div>}
