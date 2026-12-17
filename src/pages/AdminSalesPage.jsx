@@ -12,6 +12,22 @@ const REASONS=[["prix","Prix trop élevé"],["livraison","Délai de livraison"],
 const today=()=>new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10);
 const money=n=>Number(n||0).toLocaleString("fr-FR").replace(/[\u202f\u00a0]/g," ")+" DH";
 const label=(options,value)=>options.find(x=>x[0]===value)?.[1]||value||"—";
+// Normalize Moroccan numbers for searching regardless of 06..., +2126... or 002126....
+const searchablePhone=value=>{
+  let d=String(value||"").replace(/\D/g,"");
+  if(d.startsWith("00"))d=d.slice(2);
+  if(d.startsWith("212")&&d.length===12)d="0"+d.slice(3);
+  else if(d.length===9&&/^[67]/.test(d))d="0"+d;
+  return d;
+};
+const matchingOrder=(q,query)=>{
+  const needle=String(query||"").trim().toLowerCase();
+  if(!needle)return true;
+  const text=[q.name,q.phone,q.city,q.product_name,q.id,q.crm_offer_reference].join(" ").toLowerCase();
+  if(text.includes(needle))return true;
+  const digits=needle.replace(/\D/g,"");
+  return digits.length>=5&&searchablePhone(q.phone).includes(searchablePhone(digits));
+};
 
 // Distinguer le domaine du site de la provenance publicitaire (deux informations différentes).
 const originSite=q=>{
@@ -110,8 +126,7 @@ export default function AdminSalesPage(){
   },[logged,fetchOrders,fetchMetrics]);
   useEffect(()=>{if(isManager)fetchTeam();},[isManager,fetchTeam]);
   const filtered=useMemo(()=>orders.filter(q=>{
-    const text=[q.name,q.phone,q.city,q.product_name,q.id].join(" ").toLowerCase();
-    return text.includes(search.toLowerCase())&&(statusFilter==="all"||q.crm_status===statusFilter)
+    return matchingOrder(q,search)&&(statusFilter==="all"||q.crm_status===statusFilter)
       &&(sourceFilter==="all"||q.crm_source===sourceFilter)
       &&(siteFilter==="all"||originSite(q)===siteFilter)
       &&(adFilter==="all"||adPlatform(q)===adFilter)
@@ -319,7 +334,7 @@ export default function AdminSalesPage(){
           {q.crm_assigned_at&&<small>Attribuée : {new Date(q.crm_assigned_at).toLocaleString("fr-FR")}</small>}
           {q.crm_status==="reportee"&&q.crm_follow_up_date&&<small>📅 Rappel : {q.crm_follow_up_date}</small>}
         </button>)}
-        {!filtered.length&&<p>Aucune commande dans la période et les filtres sélectionnés.</p>}
+        {!filtered.length&&<p className="sales-empty-search">Aucune commande correspondante dans le CRM. Vérifiez le numéro (06... ou +212...), les filtres, ou créez un contact manuel si cette commande provient d’un ancien système non importé.</p>}
       </aside>
       <section className="sales-order-detail">
         {!chosen?<div className="sales-empty">Sélectionnez une commande pour la traiter et l'attribuer.</div>:<form onSubmit={saveOrder}>
