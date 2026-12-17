@@ -58,6 +58,14 @@ const SourceBadges=({order})=>{
     <span className={"sales-ad-badge sales-ad-"+platform} title={platform==="unknown"?"Aucune preuve fiable d'une campagne Meta ou Google Ads": "Source publicitaire identifiée"}>
       {platform==="meta"?"Ⓜ Meta Ads":platform==="google"?"Ⓖ Google Ads":"◌ Pub non identifiée"}
     </span>
+    {platform!=="unknown"&&(order.crm_ad_name||order.crm_campaign_name||order.crm_campaign_utm_label)&&
+      <span className="sales-ad-creative-name" title={order.crm_ad_name?"Nom de l'annonce vérifié":order.crm_campaign_name?"Nom de campagne vérifié":"Nom de campagne communiqué par UTM (non vérifié)"}>
+        <span aria-hidden="true">📣</span> {order.crm_ad_name||order.crm_campaign_name||"UTM : "+order.crm_campaign_utm_label}
+      </span>}
+    {platform!=="unknown"&&!order.crm_ad_name&&!order.crm_campaign_name&&!order.crm_campaign_utm_label&&(order.crm_ad_id||order.crm_ad_campaign)&&
+      <span className="sales-ad-creative-pending" title="Le nom publicitaire n'est pas encore disponible. Identifiant conservé pour recherche.">
+        Nom non disponible · #{order.crm_ad_id||order.crm_ad_campaign}
+      </span>}
   </span>;
 };
 
@@ -405,7 +413,10 @@ export default function AdminSalesPage(){
               {chosen.crm_ad_source&&<p><b>Source publicitaire :</b> {chosen.crm_ad_source}</p>}
               {chosen.crm_ad_support&&<p><b>Support :</b> {chosen.crm_ad_support}</p>}
               {chosen.crm_ad_campaign&&<p><b>Campagne :</b> {chosen.crm_ad_campaign}</p>}
-              {chosen.crm_ad_id&&<p><b>Annonce :</b> {chosen.crm_ad_id}</p>}
+              {chosen.crm_ad_id&&<p><b>Identifiant annonce :</b> {chosen.crm_ad_id}</p>}
+              {chosen.crm_ad_name&&<p><b>Nom de l'annonce :</b> {chosen.crm_ad_name}</p>}
+              {chosen.crm_campaign_name&&<p><b>Nom de campagne :</b> {chosen.crm_campaign_name}</p>}
+              {!chosen.crm_campaign_name&&chosen.crm_campaign_utm_label&&<p><b>Campagne (UTM) :</b> {chosen.crm_campaign_utm_label}</p>}
               {chosen.crm_product_page_url&&/^https:\/\/(?:marbredeclasse\.shop|www\.marbredeclasse\.com)\/offers\/\d+\/$/.test(chosen.crm_product_page_url)&&
                 <p><a href={chosen.crm_product_page_url} target="_blank" rel="noopener noreferrer">Voir la fiche produit originale</a></p>}
             </div>
