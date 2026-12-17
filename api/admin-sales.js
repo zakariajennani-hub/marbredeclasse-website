@@ -3,6 +3,7 @@ import { id as offer14Id } from "../lib/offer14.js";
 import { uploadMetaPurchase, uploadGoogleAdsOfflineConversion } from "./update-quote-sale.js";
 import {queueCrmPush} from "../lib/crmPush.js";
 import {resolveOfferImage,offerPageUrl} from "../lib/telegramOfferMedia.js";
+import {enrichCrmAdNames} from "../lib/crmAdAttribution.js";
 import {parseShopOrder} from "./telegram-shop-webhook.js";
 import crypto from "node:crypto";
 const GROUP="marbredeclasseshop Group";
@@ -60,6 +61,8 @@ function safeQuote(q) {
     crm_offer_reference:q.crm_offer_reference,crm_product_page_url:q.crm_product_page_url,
     crm_language:q.crm_language,crm_ad_source:q.crm_ad_source,crm_ad_support:q.crm_ad_support,
     crm_ad_campaign:q.crm_ad_campaign,crm_ad_id:q.crm_ad_id,
+    crm_ad_name:q.crm_ad_name||null,crm_campaign_name:q.crm_campaign_name||null,
+    crm_campaign_utm_label:q.crm_campaign_utm_label||null,
     utm_source:q.utm_source||null,utm_medium:q.utm_medium||null,
     utm_campaign:q.utm_campaign||null,
     has_google_click:Boolean(q.gclid||q.gbraid||q.wbraid),
@@ -125,7 +128,8 @@ export default async function handler(req,res) {
           if(imgError)console.error("CRM IMAGE SIGN",imgError);
           else imageUrl=img?.signedUrl||null;
         }
-        return res.status(200).json({success:true,quote:safeQuote(q),history:h||[],imageUrl});
+        const [labeled]=await enrichCrmAdNames(db,[q]);
+        return res.status(200).json({success:true,quote:safeQuote(labeled),history:h||[],imageUrl});
       }
       let q=db.from("quote_requests").select("*").order("created_at",{ascending:false}).limit(1000);
       // All orders are explicitly attributed to FARIDA; enforce per-salesperson ownership.
@@ -135,7 +139,8 @@ export default async function handler(req,res) {
       if(to)q=q.lte(dateColumn,to+"T23:59:59.999");
       const {data,error}=await q;
       if(error)throw error;
-      return res.status(200).json({success:true,orders:(data||[]).map(safeQuote)});
+      const enriched=await enrichCrmAdNames(db,data||[]);
+      return res.status(200).json({success:true,orders:enriched.map(safeQuote)});
     }
     const {action,id}=req.body||{};
     if(action==="telegram_archive") {
