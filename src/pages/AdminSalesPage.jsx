@@ -64,6 +64,8 @@ export default function AdminSalesPage(){
   const [error,setError]=useState(""),[notice,setNotice]=useState("");
   const [teamSettings,setTeamSettings]=useState({});
   const isManager=Boolean(admin),logged=Boolean(admin||staff?.token),role=isManager?"manager":staff?.staff?.slot;
+  const faridaSharedView=role==="vendeuse_1";
+  const canEditChosen=Boolean(chosen&&(isManager||chosen.assigned_to===role));
   const headers=useMemo(()=>isManager?{"x-admin-token":admin}:{Authorization:"Bearer "+staff?.token},[admin,isManager,staff]);
   const request=useCallback(async(path="",options={})=>{
     const response=await fetch("/api/admin-sales"+path,{...options,headers:{...headers,...(options.body?{"Content-Type":"application/json"}:{})}});
@@ -125,7 +127,7 @@ export default function AdminSalesPage(){
       }else{
         const response=await fetch("/api/whatsapp-staff-auth",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"login",email,password:loginPassword})});
         const d=await response.json();if(!response.ok||!d.success)throw Error(d.message||"Identifiants incorrects");
-        const session={token:d.token,expires_at:d.expires_at,staff:d.staff};sessionStorage.setItem(STAFF_KEY,JSON.stringify(session));localStorage.removeItem(ADMIN_KEY);setAdmin("");setStaff(session);setDateBasis("assigned");window.dispatchEvent(new Event("marbre-staff-auth"));
+        const session={token:d.token,expires_at:d.expires_at,staff:d.staff};sessionStorage.setItem(STAFF_KEY,JSON.stringify(session));localStorage.removeItem(ADMIN_KEY);setAdmin("");setStaff(session);setDateBasis(d.staff?.slot==="vendeuse_1"?"received":"assigned");window.dispatchEvent(new Event("marbre-staff-auth"));
       }
       setLoginPassword("");
     }catch(e){setError(e.message);}
@@ -229,7 +231,7 @@ export default function AdminSalesPage(){
 
   return <main className="sales-page">
     <header className="sales-page-header">
-      <div><small>MARBRE DE CLASSE · CRM</small><h1>Commandes & performance</h1><p>{isManager?"Répartition des nouveaux contacts et pilotage des vendeuses.":"Vos commandes attribuées, rappels et chiffre d'affaires."}</p></div>
+      <div><small>MARBRE DE CLASSE · CRM</small><h1>Commandes & performance</h1><p>{isManager?"Répartition des nouveaux contacts et pilotage des vendeuses.":"faridaSharedView?"Tous les contacts visibles ; traitement réservé aux commandes attribuées.":"Vos commandes attribuées, rappels et chiffre d'affaires."}</p></div>
       <div className="sales-header-actions"><Link to="/admin/whatsapp">Conversations WhatsApp</Link><button type="button" onClick={()=>setShowCreate(!showCreate)}>+ Nouvelle commande</button><button type="button" onClick={()=>{fetchOrders();fetchMetrics();}}>Actualiser</button><button type="button" onClick={logout}>Déconnexion</button></div>
     </header>
     {error&&<div role="alert" className="sales-error">{error}</div>}
@@ -347,7 +349,7 @@ export default function AdminSalesPage(){
             {(detailImage||chosen.crm_product_image_url)&&!imageBroken?
               <img src={detailImage||chosen.crm_product_image_url} alt={"Photo réelle : "+chosen.product_name} className="sales-photo-preview sales-order-product-photo" referrerPolicy="no-referrer" onError={()=>setImageBroken(true)}/>:
               <p className="sales-photo-missing">Photo non disponible automatiquement. Vous pouvez ajouter la photo exacte du produit ci-dessous.</p>}
-            <div className="sales-photo-upload">
+            <div className="sales-photo-upload" hidden={!canEditChosen}>
               <label>Ajouter ou remplacer la photo du produit
                 <input type="file" accept="image/jpeg,image/png,image/webp" onChange={event=>chooseProductImage(event,"detail")}/>
               </label>
@@ -355,6 +357,8 @@ export default function AdminSalesPage(){
                 <button type="button" disabled={busy} onClick={uploadSelectedPhoto}>Enregistrer la photo</button></>}
             </div>
           </div>
+          {!canEditChosen&&<p className="sales-info">Lecture partagée : cette commande est visible, mais seul le directeur peut vous l’attribuer pour modifier son statut.</p>}
+          <fieldset className="sales-edit-fieldset" disabled={!canEditChosen}>
           <div className="sales-form-grid">
             <label>Statut<select value={form.status} onChange={e=>setForm(p=>({...p,status:e.target.value}))}>{STATUS.map(([v,n])=><option key={v} value={v}>{n}</option>)}</select></label>
             <label>Responsable<select value={isManager?form.assigned_to:role} disabled={!isManager} onChange={e=>setForm(p=>({...p,assigned_to:e.target.value}))}>
@@ -369,7 +373,8 @@ export default function AdminSalesPage(){
           </div>
           {form.status==="vendue"&&<p className="sales-info">Un événement Purchase n'est envoyé à Meta que pour une vente vérifiée provenant du site, avec consentement marketing, et s'il n'a pas déjà été envoyé.</p>}
           <label className="sales-full-note">Notes internes<textarea rows={3} value={form.note} onChange={e=>setForm(p=>({...p,note:e.target.value}))}/></label>
-          <button type="submit" disabled={busy}>{busy?"Enregistrement...":"Enregistrer la commande"}</button>
+          <button type="submit" disabled={busy||!canEditChosen}>{busy?"Enregistrement...":"Enregistrer la commande"}</button>
+          </fieldset>
           <details className="sales-history"><summary>Historique ({history.length})</summary>{history.map(h=><p key={h.id}><strong>{label(STATUS,h.new_status)}</strong> · {h.changed_by} · {new Date(h.created_at).toLocaleString("fr-FR")}</p>)}</details>
         </form>}
       </section>
