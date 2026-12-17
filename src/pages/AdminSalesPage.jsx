@@ -81,6 +81,7 @@ export default function AdminSalesPage(){
   const [chosen,setChosen]=useState(null),[history,setHistory]=useState([]),[form,setForm]=useState(formFrom(null));
   const [sourceFilter,setSourceFilter]=useState("all"),[ownerFilter,setOwnerFilter]=useState("all"),[statusFilter,setStatusFilter]=useState("all");
   const [siteFilter,setSiteFilter]=useState("all"),[adFilter,setAdFilter]=useState("all");
+  const [adNameFilter,setAdNameFilter]=useState("");
   const [search,setSearch]=useState(""),[from,setFrom]=useState(""),[to,setTo]=useState(""),[dateBasis,setDateBasis]=useState(()=>{if(localStorage.getItem(ADMIN_KEY))return "received";try{return JSON.parse(sessionStorage.getItem(STAFF_KEY)||"null")?.staff?.slot==="vendeuse_1"?"received":"assigned";}catch{return "assigned";}});
   const [newLead,setNewLead]=useState(emptyLead),[showCreate,setShowCreate]=useState(false),[busy,setBusy]=useState(false);
   const [newImage,setNewImage]=useState(""),[detailImage,setDetailImage]=useState(null);
@@ -134,13 +135,21 @@ export default function AdminSalesPage(){
     return()=>clearInterval(timer);
   },[logged,fetchOrders,fetchMetrics]);
   useEffect(()=>{if(isManager)fetchTeam();},[isManager,fetchTeam]);
+  // Rebuild suggestions from current CRM orders, including archived campaigns.
+  const adNameOptions=useMemo(()=>[...new Set(orders.flatMap(q=>[
+    q.crm_ad_name,q.crm_campaign_name,q.crm_campaign_utm_label
+  ].filter(Boolean).map(name=>String(name).trim()).filter(Boolean)))].sort((a,b)=>
+    a.localeCompare(b,"fr",{sensitivity:"base"})),[orders]);
   const filtered=useMemo(()=>orders.filter(q=>{
     return matchingOrder(q,search)&&(statusFilter==="all"||q.crm_status===statusFilter)
       &&(sourceFilter==="all"||q.crm_source===sourceFilter)
       &&(siteFilter==="all"||originSite(q)===siteFilter)
       &&(adFilter==="all"||adPlatform(q)===adFilter)
+      &&(!adNameFilter.trim()||[q.crm_ad_name,q.crm_campaign_name,q.crm_campaign_utm_label]
+        .filter(Boolean).some(value=>String(value).toLocaleLowerCase("fr")
+          .includes(adNameFilter.trim().toLocaleLowerCase("fr"))))
       &&(ownerFilter==="all"||q.assigned_to===ownerFilter||(ownerFilter==="none"&&!q.assigned_to));
-  }),[orders,search,statusFilter,sourceFilter,siteFilter,adFilter,ownerFilter]);
+  }),[orders,search,statusFilter,sourceFilter,siteFilter,adFilter,adNameFilter,ownerFilter]);
   async function login(e){
     e.preventDefault();setError("");
     try{
@@ -370,11 +379,19 @@ export default function AdminSalesPage(){
       <label>Canal<select value={sourceFilter} onChange={e=>setSourceFilter(e.target.value)}><option value="all">Tous les canaux</option>{SOURCES.map(([v,n])=><option key={v} value={v}>{n}</option>)}</select></label>
       <label>Site de commande<select value={siteFilter} onChange={e=>setSiteFilter(e.target.value)}><option value="all">Tous les sites</option><option value="com">MARBREDECLASSE.COM</option><option value="shop">MARBREDECLASSE.SHOP</option><option value="other">Autres canaux</option></select></label>
       <label>Origine publicitaire<select value={adFilter} onChange={e=>setAdFilter(e.target.value)}><option value="all">Toutes les publicités</option><option value="meta">Meta Ads</option><option value="google">Google Ads</option><option value="unknown">Non identifiée</option></select></label>
+      <label>Nom de l'annonce / Campagne
+        <input type="search" list="sales-known-ad-names" value={adNameFilter}
+          onChange={e=>setAdNameFilter(e.target.value)} placeholder="Rechercher ou choisir une campagne..."
+          aria-label="Filtrer par nom de l'annonce ou de la campagne"/>
+        <datalist id="sales-known-ad-names">
+          {adNameOptions.map(name=><option key={name} value={name}/>)}
+        </datalist>
+      </label>
       {isManager&&<label>Responsable<select value={ownerFilter} onChange={e=>setOwnerFilter(e.target.value)}><option value="all">Toute l'équipe</option><option value="none">Non attribué</option>{OWNERS.filter(([v])=>v).map(([v,n])=><option key={v} value={v}>{n}</option>)}</select></label>}
       <label>Filtrer selon<select value={dateBasis} onChange={e=>setDateBasis(e.target.value)}><option value="assigned">Date d'attribution</option><option value="received">Date de réception</option></select></label>
       <label>Du<input type="date" value={from} onChange={e=>setFrom(e.target.value)}/></label>
       <label>Au<input type="date" min={from||undefined} value={to} onChange={e=>setTo(e.target.value)}/></label>
-      <button type="button" onClick={()=>{setFrom("");setTo("");setSearch("");setStatusFilter("all");setSourceFilter("all");setOwnerFilter("all");}}>Effacer les filtres</button>
+      <button type="button" onClick={()=>{setFrom("");setTo("");setSearch("");setStatusFilter("all");setSourceFilter("all");setSiteFilter("all");setAdFilter("all");setAdNameFilter("");setOwnerFilter("all");}}>Effacer les filtres</button>
     </section>
     <div className="sales-grid">
       <aside className="sales-order-list">
