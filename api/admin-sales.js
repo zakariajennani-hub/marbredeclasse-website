@@ -7,6 +7,8 @@ import crypto from "node:crypto";
 const permittedOwner = value=>value===null||value==="manager"||STAFF_SLOTS.includes(value);
 const moneyOk = value=>Number.isFinite(Number(value))&&Number(value)>0&&Number(value)<=100000000;
 const timezoneDay = () => new Intl.DateTimeFormat("en-CA",{timeZone:"Africa/Casablanca",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
+// Rolling 30-day window, enforced server-side for FARIDA shared-order visibility.
+const faridaCutoff = () => new Date(Date.now()-30*24*60*60*1000).toISOString();
 const bad=(res,message,status=400)=>res.status(status).json({success:false,message});
 const idOk=v=>Number.isSafeInteger(Number(v))&&Number(v)>0;
 async function trackedPurchase(quote,amount) {
@@ -93,7 +95,7 @@ export default async function handler(req,res) {
         if(!idOk(id))return bad(res,"Commande inconnue");
         const {data:q,error}=await db.from("quote_requests").select("*").eq("id",Number(id)).maybeSingle();
         if(error)throw error;
-        if(!q||!(managerOrOwner(actor,q.assigned_to)||actor.role==="vendeuse_1"))return bad(res,"Commande non autorisée",403);
+        if(!q||!(managerOrOwner(actor,q.assigned_to)||actor.role==="vendeuse_1")||(actor.role==="vendeuse_1"&&(!q.created_at||q.created_at<faridaCutoff())))return bad(res,"Commande non autorisée",403);
         const {data:h,error:he}=await db.from("quote_crm_history").select("*").eq("quote_id",q.id).order("created_at",{ascending:false}).limit(40);
         if(he)throw he;
         let imageUrl=null;
@@ -116,6 +118,7 @@ export default async function handler(req,res) {
       // FARIDA (vendeuse_1): temporary shared read-only view of all CRM orders.
       // Other staff remain restricted to their own assignments; mutation checks stay unchanged.
       if(actor.role!=="manager"&&actor.role!=="vendeuse_1")q=q.eq("assigned_to",actor.role);
+      if(actor.role==="vendeuse_1")q=q.gte("created_at",faridaCutoff());
       const dateColumn=dateBasis==="received"?"created_at":"crm_assigned_at";
       if(from)q=q.gte(dateColumn,from+"T00:00:00");
       if(to)q=q.lte(dateColumn,to+"T23:59:59.999");
