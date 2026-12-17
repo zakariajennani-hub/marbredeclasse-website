@@ -174,6 +174,22 @@ export default async function handler(req,res) {
         "Telegram message : "+chatId+"/"+messageId
       ].filter(Boolean).join("\n");
       const receivedAt=dateOf(message);
+      // Cross-check previously recovered Telegram Web orders (which lack original message IDs).
+      // Prefer source identity by message ID, then a tight time+phone+product match.
+      if(receivedAt){
+        const t=Date.parse(receivedAt);
+        const {data:existing,error:existingError}=await db.from("quote_requests")
+          .select("id").eq("crm_source","telegram")
+          .eq("phone",parsed.phone).eq("product_name",parsed.product_name)
+          .gte("created_at",new Date(t-120000).toISOString())
+          .lte("created_at",new Date(t+120000).toISOString())
+          .limit(1).maybeSingle();
+        if(existingError)throw existingError;
+        if(existing){
+          await db.from("telegram_crm_imports").update({status:"imported",quote_id:existing.id,reason:"already in CRM"}).eq("id",claim.id);
+          stats.duplicates++;continue;
+        }
+      }
       const payload={
         name:parsed.name,client_name:parsed.name,phone:parsed.phone,
         city:parsed.city,product_name:parsed.product_name,total_price:parsed.total_price,
