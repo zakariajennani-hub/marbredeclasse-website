@@ -29,3 +29,8 @@
 .sales-ad-google{background:#fef0d8;color:#80500e;border-color:#f0d7a4!important}
 .sales-ad-unknown{background:#f3f3f3;color:#696969;border-color:#e2e2e2!important}
 @media(max-width:650px){.sales-source-badges{gap:5px}.sales-source-badges .sales-origin-badge,.sales-source-badges .sales-ad-badge{font-size:10.5px;padding:4px 6px}}
+
+/* FARIDA can review all orders, but only change orders explicitly assigned to her. */
+.sales-edit-fieldset{min-width:0;border:0;padding:0;margin:0}
+.sales-edit-fieldset:disabled,.sales-edit-fieldset[disabled]{opacity:.68}
+.sales-edit-fieldset:disabled button{cursor:not-allowed}
