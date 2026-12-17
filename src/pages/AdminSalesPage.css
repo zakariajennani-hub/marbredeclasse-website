@@ -34,3 +34,9 @@
 .sales-edit-fieldset{min-width:0;border:0;padding:0;margin:0}
 .sales-edit-fieldset:disabled,.sales-edit-fieldset[disabled]{opacity:.68}
 .sales-edit-fieldset:disabled button{cursor:not-allowed}
+
+/* Official advertisement names shown inline with channel and ad platform tags */
+.sales-ad-creative-name,.sales-ad-creative-pending{display:inline-flex;align-items:center;gap:4px;box-sizing:border-box;min-height:25px;max-width:100%;border-radius:7px;padding:4px 8px;font-size:11px;font-weight:700;line-height:1.35;overflow-wrap:anywhere;white-space:normal;text-align:left}
+.sales-ad-creative-name{background:#fffaf0;color:#58401d;border:1px solid #e8d6b3}
+.sales-ad-creative-pending{background:#f4f4f4;color:#737373;border:1px dashed #d9d9d9;font-weight:500;font-size:10px}
+@media(max-width:650px){.sales-ad-creative-name,.sales-ad-creative-pending{font-size:10.5px;padding:4px 6px}}
