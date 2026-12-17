@@ -79,6 +79,7 @@ export default function AdminSalesPage(){
   const [detailPhotoData,setDetailPhotoData]=useState(""),[imageBroken,setImageBroken]=useState(false);
   const [error,setError]=useState(""),[notice,setNotice]=useState("");
   const [teamSettings,setTeamSettings]=useState({});
+  const [archiveBusy,setArchiveBusy]=useState(false),[archiveProgress,setArchiveProgress]=useState(null);
   const isManager=Boolean(admin),logged=Boolean(admin||staff?.token),role=isManager?"manager":staff?.staff?.slot;
   const faridaSharedView=role==="vendeuse_1";
   const canEditChosen=Boolean(chosen&&(isManager||chosen.assigned_to===role));
@@ -197,6 +198,42 @@ export default function AdminSalesPage(){
     }catch(error){setError(error.message);}
     finally{setBusy(false);}
   }
+  async function importTelegramArchive(file){
+    if(!file||archiveBusy)return;
+    setError("");setNotice("");setArchiveProgress(null);
+    if(!/\.json$/i.test(file.name)||file.size>25*1024*1024){
+      setError("Sélectionnez un export JSON Telegram de 25 Mo maximum.");return;
+    }
+    setArchiveBusy(true);
+    try{
+      const exported=JSON.parse(await file.text());
+      const chat=Array.isArray(exported?.messages)?exported:
+        exported?.chats?.list?.find(item=>item?.name==="marbredeclasseshop Group");
+      if(!chat||String(chat.name||"").trim()!=="marbredeclasseshop Group"||!Array.isArray(chat.messages))
+        throw Error("Export invalide : choisissez l'historique JSON du groupe marbredeclasseshop Group.");
+      const originalCount=chat.messages.length;
+      const all=chat.messages.filter(m=>Number.isSafeInteger(Number(m?.id))&&Number(m.id)>0)
+        .map(m=>({id:m.id,date:m.date||null,text:m.text||"",from:m.from||""}));
+      if(!all.length)throw Error("Aucun message exploitable trouvé dans le fichier.");
+      const totals={examined:0,imported:0,duplicates:0,not_orders:0,invalid:0,errors:0};
+      for(let offset=0;offset<all.length;offset+=35){
+        const batch=all.slice(offset,offset+35);
+        const response=await fetch("/api/telegram-import-history",{
+          method:"POST",
+          headers:{...headers,"Content-Type":"application/json"},
+          body:JSON.stringify({group:chat.name,messages:batch})
+        });
+        const data=await response.json();
+        if(!response.ok||!data.success)throw Error(data.message||"Import Telegram interrompu.");
+        for(const key of Object.keys(totals))totals[key]+=Number(data.stats?.[key]||0);
+        setArchiveProgress({processed:Math.min(offset+35,all.length),total:all.length,...totals});
+      }
+      setNotice("Archive Telegram analysée : "+originalCount+" messages, "+totals.imported+
+        " commandes importées, "+totals.duplicates+" doublons ignorés, "+totals.errors+" erreurs.");
+      await Promise.all([fetchOrders(),fetchMetrics()]);
+    }catch(error){setError("Import Telegram : "+error.message);}
+    finally{setArchiveBusy(false);}
+  }
   async function createLead(e){
     e.preventDefault();if(busy)return;
     setBusy(true);setError("");setNotice("");
@@ -275,6 +312,17 @@ export default function AdminSalesPage(){
         <button type="button" disabled={busy} onClick={()=>saveTarget(u.slot)}>Enregistrer</button>
       </div>)}
       {!team.length&&<p>Créez d'abord les comptes des vendeuses dans l'onglet Équipe de WhatsApp.</p>}
+    </details>}
+
+    {isManager&&<details className="sales-targets sales-telegram-archive">
+      <summary>📥 Importer les anciennes commandes de Telegram</summary>
+      <p>Importez uniquement l'archive <strong>JSON</strong> du groupe <strong>marbredeclasseshop Group</strong>, exportée avec Telegram Desktop. Les commandes déjà présentes ne sont pas dupliquées. Les autres messages sont ignorés ; les nouvelles commandes sont attribuées à FARIDA.</p>
+      <label className="sales-import-file">Choisir le fichier result.json
+        <input type="file" accept=".json,application/json" disabled={archiveBusy}
+          onChange={e=>{const file=e.target.files?.[0];if(file)importTelegramArchive(file);e.target.value="";}}/>
+      </label>
+      {archiveBusy&&<p role="status">Analyse et import en cours… {archiveProgress?archiveProgress.processed+" / "+archiveProgress.total:"Lecture du fichier"}</p>}
+      {archiveProgress&&!archiveBusy&&<p role="status">Messages analysés : {archiveProgress.examined} · Commandes importées : {archiveProgress.imported} · Déjà présentes : {archiveProgress.duplicates} · Erreurs : {archiveProgress.errors}</p>}
     </details>}
 
     {showCreate&&<form className="sales-new-lead" onSubmit={createLead}>
