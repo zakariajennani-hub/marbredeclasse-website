@@ -9,6 +9,30 @@ const reviewPhotos = [5,8,1,6,2,7,3,4].map(n=>"/offer14/real-v2-0"+n+"-800.webp"
 const amount = n => n.toLocaleString("fr-FR")+" DH";
 const stars = <span className="o-stars" aria-label="5/5">★★★★★</span>;
 
+// Basic Consent Mode: queue instructions before loading any measurement script.
+function queueConsent(command, state) {
+  function enqueue() { (window.dataLayer ||= []).push(arguments); }
+  enqueue("consent", command, {
+    analytics_storage:state, ad_storage:state, ad_user_data:state, ad_personalization:state
+  });
+}
+if (!preview) queueConsent("default","denied");
+
+function initialChoice() {
+  try { return !["accepted","declined"].includes(localStorage.getItem("marbre_marketing_consent")); }
+  catch { return true; }
+}
+
+const choiceStyles = `
+.offer14 .o-choice{background:#fffdf7;border-bottom:1px solid var(--line);padding:12px 4%;display:flex;align-items:center;justify-content:center;gap:12px;flex-wrap:wrap;font-size:14px}
+.offer14 .o-choice p{margin:0;max-width:680px}
+.offer14 .o-choice a,.offer14 .o-settings{text-decoration:underline;text-underline-offset:3px}
+.offer14 .o-choice div{display:flex;gap:10px}
+.offer14 .o-choice button{min-width:98px;min-height:44px;padding:8px 16px;border:1px solid var(--olive);border-radius:12px;color:var(--olive)}
+.offer14 .o-choice button:hover{background:#eeefe7}
+.offer14 .o-settings{display:block;margin:0 auto;padding:14px;font-size:14px}
+`;
+
 export default function Offer14() {
   const [ar,language]=useState(()=>new URLSearchParams(location.search).get("lang")==="ar");
   const t=copy[ar?"ar":"fr"];
@@ -17,7 +41,21 @@ export default function Offer14() {
   const [sending,busy]=useState(false);
   const [error,warn]=useState("");
   const [receipt,confirm]=useState(null);
-  const [marketing,allow]=useState(consentGiven);
+  const [showChoice,showOptions]=useState(initialChoice);
+  const [storageError,setStorageError]=useState(false);
+  const initialized=useRef(false);
+  function decide(allowed) {
+    if (allowed && !consentGiven()) queueConsent("update","granted");
+    initialized.current=true;
+    setConsent(allowed);
+    if (initialChoice() || allowed!==consentGiven()) {
+      queueConsent("update","denied");
+      setStorageError(true);
+      return;
+    }
+    setStorageError(false);
+    showOptions(false);
+  }
   const [review,selectReview]=useState(null);
   const dialog=useRef(null), start=useRef(0), locked=useRef(false), request=useRef({});
   const fee=regions.find(([key])=>key===region)?.[1];
@@ -27,7 +65,11 @@ export default function Offer14() {
     document.documentElement.lang=ar?"ar":"fr";
     document.documentElement.dir=ar?"rtl":"ltr";
     document.title=t.title;
-    startMeasurement();
+    if (!preview && !initialized.current && consentGiven()) {
+      initialized.current=true;
+      queueConsent("update","granted");
+      startMeasurement();
+    }
   },[ar,t]);
   function switchLang(value) {
     const url=new URL(location.href);
@@ -56,6 +98,7 @@ export default function Offer14() {
         confirm("DEMO");
         return;
       }
+      const marketing=consentGiven();
       const response=await fetch("/api/save-quote",{
         method:"POST",headers:{"Content-Type":"application/json"},
         body:JSON.stringify({...fields,phone,offer:"14",requestId,...(marketing?trackingFields():{})}),
@@ -74,7 +117,16 @@ export default function Offer14() {
   }
   const thumbs=<a className="o-score" href="#reviews">{stars} <span>32 {t.reviewsNoun}</span></a>;
   return <div className="offer14">
-    <style>{offerStyles}</style>
+    <style>{offerStyles+choiceStyles}</style>
+    {!preview&&showChoice&&<section className="o-choice" aria-label={ar?"خيارات الخصوصية":"Préférences de confidentialité"}>
+      <p>{ar?"هل تسمح باستخدام ملفات تعريف الارتباط من Google وMeta لقياس الزيارات والطلبات وتخصيص الإعلانات؟ يمكنك الطلب حتى عند الرفض.":"Autorisez-vous les cookies Google et Meta pour mesurer les visites et commandes et personnaliser les annonces ? Vous pouvez commander même en cas de refus."}{" "}
+      <a href="/politique-confidentialite" target="_blank" rel="noreferrer">{t.privacyTitle}</a></p>
+      <div>
+        <button type="button" onClick={()=>decide(true)}>{ar?"قبول":"Accepter"}</button>
+        <button type="button" onClick={()=>decide(false)}>{ar?"رفض":"Refuser"}</button>
+      </div>
+      {storageError&&<span role="status">{ar?"تعذر حفظ اختيارك. يمكنك متابعة الطلب.":"Choix non enregistré. Vous pouvez commander."}</span>}
+    </section>}
     <div className="o-strip">{preview ? (ar?"معاينة تجريبية · لن يُرسَل أي طلب":"Aperçu · Aucune commande ne sera envoyée") : t.delivery}</div>
     <div className="o-nav o-wrap">
       <a><img src="/offer14/logo.webp" alt="Marbre de Classe" width="178"/></a>
@@ -121,8 +173,6 @@ export default function Offer14() {
               {fee!=null&&<div className="o-total" aria-live="polite">
                 <span>{ar?"التوصيل":"Livraison"} <bdi>{amount(fee)}</bdi></span>
                 <strong>{ar?"المجموع":"Total"} <bdi>{amount(price+fee)}</bdi></strong></div>}
-              {!preview&&<label className="o-consent"><input type="checkbox" checked={marketing} onChange={e=>{allow(setConsent(e.target.checked));if(e.target.checked)begin();}}/>
-                {ar?"أوافق على قياس فعالية الإعلانات عبر Google وMeta (اختياري).":"J’accepte la mesure publicitaire par Google et Meta (facultatif)."}</label>}
               {error&&<p role="alert">{error}</p>}
               <button className="o-submit" type="submit">{sending?t.sending:preview?(ar?"تجربة الطلب":"Simuler la commande"):t.submit}</button>
               <small>{t.consent} <a href="/politique-confidentialite" target="_blank" rel="noreferrer">{t.privacyTitle}</a></small>
@@ -143,6 +193,7 @@ export default function Offer14() {
       {review===null?<img src={photos[photo]} alt={t["photo"+(photo+1)]}/>:<>
         {reviewPhotos[review]&&<img src={reviewPhotos[review]} alt=""/>}<p>{t.reviews[review][0]}</p><strong>{t.reviews[review][1]}</strong></>}
     </dialog>
+    {!preview&&<button type="button" className="o-settings" onClick={()=>{showOptions(true);window.scrollTo(0,0);}}>{ar?"تغيير خيارات الخصوصية":"Modifier mes préférences de confidentialité"}</button>}
     <div className="o-end">MARBRE DE CLASSE</div>
   </div>;
 }
