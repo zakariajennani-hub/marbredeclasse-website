@@ -231,7 +231,7 @@ export default function AdminSalesPage(){
 
   return <main className="sales-page">
     <header className="sales-page-header">
-      <div><small>MARBRE DE CLASSE · CRM</small><h1>Commandes & performance</h1><p>{isManager?"Répartition des nouveaux contacts et pilotage des vendeuses.":faridaSharedView?"Vos commandes à traiter, reçues au cours des 30 derniers jours. Mettez à jour leur statut après chaque contact.":"Vos commandes attribuées, rappels et chiffre d'affaires."}</p></div>
+      <div><small>MARBRE DE CLASSE · CRM</small><h1>Commandes & performance</h1><p>{isManager?"Répartition des nouveaux contacts et pilotage des vendeuses.":faridaSharedView?"Toutes vos commandes, anciennes et nouvelles. Mettez à jour leur statut après chaque contact.":"Vos commandes attribuées, rappels et chiffre d'affaires."}</p></div>
       <div className="sales-header-actions"><Link to="/admin/whatsapp">Conversations WhatsApp</Link><button type="button" onClick={()=>setShowCreate(!showCreate)}>+ Nouvelle commande</button><button type="button" onClick={()=>{fetchOrders();fetchMetrics();}}>Actualiser</button><button type="button" onClick={logout}>Déconnexion</button></div>
     </header>
     {error&&<div role="alert" className="sales-error">{error}</div>}
@@ -357,7 +357,7 @@ export default function AdminSalesPage(){
                 <button type="button" disabled={busy} onClick={uploadSelectedPhoto}>Enregistrer la photo</button></>}
             </div>
           </div>
-          {!canEditChosen&&<p className="sales-info">Lecture partagée : cette commande est visible, mais seul le directeur peut vous l’attribuer pour modifier son statut.</p>}
+          {!canEditChosen&&<p className="sales-info">Commande non attribuée à votre compte : contactez le directeur.</p>}
           <fieldset className="sales-edit-fieldset" disabled={!canEditChosen}>
           <div className="sales-form-grid">
             <label>Statut<select value={form.status} onChange={e=>setForm(p=>({...p,status:e.target.value}))}>{STATUS.map(([v,n])=><option key={v} value={v}>{n}</option>)}</select></label>
