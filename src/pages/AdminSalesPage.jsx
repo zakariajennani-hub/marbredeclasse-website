@@ -57,7 +57,7 @@ export default function AdminSalesPage(){
   const [chosen,setChosen]=useState(null),[history,setHistory]=useState([]),[form,setForm]=useState(formFrom(null));
   const [sourceFilter,setSourceFilter]=useState("all"),[ownerFilter,setOwnerFilter]=useState("all"),[statusFilter,setStatusFilter]=useState("all");
   const [siteFilter,setSiteFilter]=useState("all"),[adFilter,setAdFilter]=useState("all");
-  const [search,setSearch]=useState(""),[from,setFrom]=useState(""),[to,setTo]=useState(""),[dateBasis,setDateBasis]=useState(()=>localStorage.getItem(ADMIN_KEY)?"received":"assigned");
+  const [search,setSearch]=useState(""),[from,setFrom]=useState(""),[to,setTo]=useState(""),[dateBasis,setDateBasis]=useState(()=>{if(localStorage.getItem(ADMIN_KEY))return "received";try{return JSON.parse(sessionStorage.getItem(STAFF_KEY)||"null")?.staff?.slot==="vendeuse_1"?"received":"assigned";}catch{return "assigned";}});
   const [newLead,setNewLead]=useState(emptyLead),[showCreate,setShowCreate]=useState(false),[busy,setBusy]=useState(false);
   const [newImage,setNewImage]=useState(""),[detailImage,setDetailImage]=useState(null);
   const [detailPhotoData,setDetailPhotoData]=useState(""),[imageBroken,setImageBroken]=useState(false);
@@ -231,7 +231,7 @@ export default function AdminSalesPage(){
 
   return <main className="sales-page">
     <header className="sales-page-header">
-      <div><small>MARBRE DE CLASSE · CRM</small><h1>Commandes & performance</h1><p>{isManager?"Répartition des nouveaux contacts et pilotage des vendeuses.":faridaSharedView?"Tous les contacts visibles ; traitement réservé aux commandes attribuées.":"Vos commandes attribuées, rappels et chiffre d'affaires."}</p></div>
+      <div><small>MARBRE DE CLASSE · CRM</small><h1>Commandes & performance</h1><p>{isManager?"Répartition des nouveaux contacts et pilotage des vendeuses.":faridaSharedView?"Toutes les nouvelles commandes et les commandes reçues ces 30 derniers jours. Modification réservée aux commandes attribuées.":"Vos commandes attribuées, rappels et chiffre d'affaires."}</p></div>
       <div className="sales-header-actions"><Link to="/admin/whatsapp">Conversations WhatsApp</Link><button type="button" onClick={()=>setShowCreate(!showCreate)}>+ Nouvelle commande</button><button type="button" onClick={()=>{fetchOrders();fetchMetrics();}}>Actualiser</button><button type="button" onClick={logout}>Déconnexion</button></div>
     </header>
     {error&&<div role="alert" className="sales-error">{error}</div>}
