@@ -187,7 +187,7 @@ export default function AdminSalesPage(){
     setBusy(true);setError("");setNotice("");
     try{
       const d=await request("",{method:"POST",body:JSON.stringify({action:"create",...newLead,image_data:newImage||null})});
-      setNotice("Commande manuelle N°"+d.id+" créée. "+(isManager?"Elle reste non attribuée.":"Elle est attribuée à votre compte."));
+      setNotice("Commande manuelle N°"+d.id+" créée. "+(isManager?"Elle est automatiquement attribuée à FARIDA si aucun responsable n’était désigné.":"Elle est attribuée à votre compte."));
       setNewLead(emptyLead);setNewImage("");setShowCreate(false);
       await fetchOrders();
       await choose({id:d.id});
@@ -231,7 +231,7 @@ export default function AdminSalesPage(){
 
   return <main className="sales-page">
     <header className="sales-page-header">
-      <div><small>MARBRE DE CLASSE · CRM</small><h1>Commandes & performance</h1><p>{isManager?"Répartition des nouveaux contacts et pilotage des vendeuses.":faridaSharedView?"Toutes les nouvelles commandes et les commandes reçues ces 30 derniers jours. Modification réservée aux commandes attribuées.":"Vos commandes attribuées, rappels et chiffre d'affaires."}</p></div>
+      <div><small>MARBRE DE CLASSE · CRM</small><h1>Commandes & performance</h1><p>{isManager?"Répartition des nouveaux contacts et pilotage des vendeuses.":faridaSharedView?"Vos commandes à traiter, reçues au cours des 30 derniers jours. Mettez à jour leur statut après chaque contact.":"Vos commandes attribuées, rappels et chiffre d'affaires."}</p></div>
       <div className="sales-header-actions"><Link to="/admin/whatsapp">Conversations WhatsApp</Link><button type="button" onClick={()=>setShowCreate(!showCreate)}>+ Nouvelle commande</button><button type="button" onClick={()=>{fetchOrders();fetchMetrics();}}>Actualiser</button><button type="button" onClick={logout}>Déconnexion</button></div>
     </header>
     {error&&<div role="alert" className="sales-error">{error}</div>}
@@ -290,7 +290,7 @@ export default function AdminSalesPage(){
         </label>
       </div>
       <button disabled={busy} type="submit">Créer la commande</button>
-      <p>{isManager?"La nouvelle commande sera visible par vous uniquement jusqu'à son attribution.":"Cette commande sera automatiquement attribuée à votre propre compte."}</p>
+      <p>{isManager?"Les nouveaux contacts non attribués seront automatiquement confiés à FARIDA.":"Cette commande sera automatiquement attribuée à votre propre compte."}</p>
     </form>}
 
     <section className="sales-filters">
