@@ -218,10 +218,10 @@ export default function AdminSalesPage(){
       const totals={examined:0,imported:0,duplicates:0,not_orders:0,invalid:0,errors:0};
       for(let offset=0;offset<all.length;offset+=35){
         const batch=all.slice(offset,offset+35);
-        const response=await fetch("/api/telegram-import-history",{
+        const response=await fetch("/api/admin-sales",{
           method:"POST",
           headers:{...headers,"Content-Type":"application/json"},
-          body:JSON.stringify({group:chat.name,messages:batch})
+          body:JSON.stringify({action:"telegram_archive",group:chat.name,messages:batch})
         });
         const data=await response.json();
         if(!response.ok||!data.success)throw Error(data.message||"Import Telegram interrompu.");
