@@ -61,6 +61,7 @@ function safeQuote(q) {
     crm_offer_reference:q.crm_offer_reference,crm_product_page_url:q.crm_product_page_url,
     crm_language:q.crm_language,crm_ad_source:q.crm_ad_source,crm_ad_support:q.crm_ad_support,
     crm_ad_campaign:q.crm_ad_campaign,crm_ad_id:q.crm_ad_id,
+    crm_ad_platform:q.crm_ad_platform||null,
     crm_ad_name:q.crm_ad_name||null,crm_campaign_name:q.crm_campaign_name||null,
     crm_campaign_utm_label:q.crm_campaign_utm_label||null,
     utm_source:q.utm_source||null,utm_medium:q.utm_medium||null,
