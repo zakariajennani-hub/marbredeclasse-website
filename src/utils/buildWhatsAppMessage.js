@@ -71,14 +71,14 @@ const buildSurMesureMessage = ({ order, client, quoteId }) => {
   const piecesText = (order.pieces || []).map(piece => {
     const finish = FINISHES.find(f => f.id === piece.finishType);
     const edges = (piece.edges || []).map(id => EDGES.find(e => e.id === id)?.name || id).join(", ");
-    const cuts = (piece.cutouts || []).map((c,i) => `${i+1}. ${CUTOUTS.find(t => t.id === c.type)?.name || c.type} · ${preciseMoney(c.price)} — ${c.xCm ?? Math.round(c.x*piece.length)/100} cm depuis gauche, ${c.yCm ?? Math.round(c.y*piece.width)/100} cm depuis haut`).join("\n");
+    const cuts = (piece.cutouts || []).map((c,i) => `${i+1}. ${CUTOUTS.find(t => t.id === c.type)?.name || c.type} · ${preciseMoney(c.price)}${c.lengthCm !== undefined ? (c.type === "faucet" ? ` · Ø ${fmt(c.lengthCm)} cm` : ` · ${fmt(c.lengthCm)} × ${fmt(c.widthCm)} cm`) : ""} — ${c.xCm ?? Math.round(c.x*piece.length)/100} cm depuis gauche, ${c.yCm ?? Math.round(c.y*piece.width)/100} cm depuis haut`).join("\n");
     return `📐 PIÈCE ${piece.index}
 Longueur : ${piece.length} cm
 Largeur : ${piece.width} cm
 Quantité : ${piece.quantity}
 Surface totale : ${fmt(piece.totalSurface)} m²
 Finition : ${piece.finishEnabled && finish ? `${finish.name} · ${edges} · ${fmt(piece.finishingLength)} ml · ${preciseMoney(piece.finishingTotal)}` : "Sans finition"}
-Découpes : ${piece.cutoutsEnabled && cuts ? "\n" + cuts + "\nPositions indicatives, prix par ouverture." : "Sans découpe technique"}
+Découpes : ${piece.cutoutsEnabled && cuts ? "\n" + cuts + "\nPositions du centre et dimensions indicatives, prix par ouverture." : "Sans découpe technique"}
 Total pièce (hors pose) : ${preciseMoney(piece.totalPrice)}`;
   }).join("\n\n") || "-";
   return `🟨 DEMANDE DE DEVIS — MARBRE DE CLASSE

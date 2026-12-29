@@ -60,3 +60,36 @@ test("three cutout types per copy, installation on combined gross area, ignore s
   assert.equal(calculateQuote(pieces,false).totalPrice,3828.1);
   assert.deepEqual(buildSurMesureOrder("white",order.pieces,true),order);
 });
+
+test("centimeter rulers include all regular intervals and both endpoints", async () => {
+  const {rulerTicks} = await import("../lib/surMesure.js");
+  assert.deepEqual(rulerTicks(100,10),[0,10,20,30,40,50,60,70,80,90,100]);
+  assert.deepEqual(rulerTicks(60,8),[0,10,20,30,40,50,60]);
+  const ticks=rulerTicks(123,10);
+  assert.equal(ticks.at(-1),123);
+  assert.ok(ticks.every((v,i)=>i===0||v>ticks[i-1]));
+  assert.deepEqual(rulerTicks(""),[]);
+});
+
+test("resizing and dragging fit actual cutout geometry, conserve price, and preserve exact dimensions in saved order and message", async () => {
+  const {fitCutout} = await import("../lib/surMesure.js");
+  const a=fitCutout({type:"sink",x:95,y:80,lengthCm:45,widthCm:35},100,60);
+  assert.equal(a.lengthCm,45);
+  assert.equal(a.widthCm,35);
+  assert.equal(a.x,77.5);
+  assert.ok(Math.abs(a.y-70.833333333)<1e-8);
+  const b=fitCutout({...a,lengthCm:30,widthCm:20},100,60);
+  assert.equal(b.lengthCm,30);
+  assert.equal(b.widthCm,20);
+  const o=buildSurMesureOrder("galaxy-granite",[p({length:100,width:60,cutoutsEnabled:true,cutouts:[b]})],true);
+  assert.ok(o);
+  assert.equal(o.cutoutTotal,400);
+  assert.equal(o.pieces[0].cutouts[0].lengthCm,30);
+  assert.equal(o.pieces[0].cutouts[0].widthCm,20);
+  assert.deepEqual(buildSurMesureOrder(o.productId,o.pieces,o.installation),o);
+  assert.match(buildWhatsAppMessage({order:o,client:{},quoteId:"test"}),/30 × 20 cm/);
+  assert.equal(buildSurMesureOrder("white",[p({length:100,width:60,cutoutsEnabled:true,cutouts:[{...b,x:99}]})],false),null);
+  const f=fitCutout({type:"faucet",x:50,y:50,lengthCm:4,widthCm:4},100,60);
+  const fo=buildSurMesureOrder("white",[p({length:100,width:60,cutoutsEnabled:true,cutouts:[f]})],false);
+  assert.match(buildWhatsAppMessage({order:fo,client:{},quoteId:"test"}),/Ø 4 cm/);
+});

@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { trackAddToCart, trackCustomEvent, trackInitiateCheckout } from "../../utils/analytics";
-import { MATERIAL_PRICE, INSTALLATION_PRICE, FINISHES, EDGES, CUTOUTS, MAX_PIECES, newPiece, calculateQuote, buildSurMesureOrder, money } from "../../../lib/surMesure.js";
+import { MATERIAL_PRICE, INSTALLATION_PRICE, FINISHES, EDGES, CUTOUTS, MAX_PIECES, newPiece, calculateQuote, buildSurMesureOrder, fitCutout, rulerTicks, money } from "../../../lib/surMesure.js";
 
 const cutName = type => CUTOUTS.find(c => c.id === type)?.name || type;
 const format = n => Number(n || 0).toLocaleString("fr-FR", { maximumFractionDigits: 3 });
@@ -21,52 +21,84 @@ function FinishProfile({ type }) {
   </svg>;
 }
 
-function PieceDiagram({ piece, update, pending, setPending }) {
+function PieceDiagram({ piece, update, pending, setPending, selected, setSelected }) {
   const l = Number(String(piece.length).replace(",", ".")), w = Number(String(piece.width).replace(",", "."));
-  const drag = useRef(null);
+  const ready = l > 0 && w > 0 && l <= 10000 && w <= 10000;
+  const gesture = useRef(null);
   const slab = useRef(null);
-  const move = (e,i) => { const r=slab.current.getBoundingClientRect(); update({cutouts:piece.cutouts.map((c,j)=>j===i?{...c,x:Math.round(bound((e.clientX-r.left)/r.width*100)*100)/100,y:Math.round(bound((e.clientY-r.top)/r.height*100)*100)/100}:c)}); };
-  const ratio = l > 0 && w > 0 ? Math.min(4, Math.max(0.4, l / w)) : 2;
+  const ratio = ready ? Math.min(4, Math.max(0.4, l / w)) : 2;
+  const xs = ready ? rulerTicks(l,10) : [], ys = ready ? rulerTicks(w,8) : [];
   const toggleEdge = id => update({ edges: piece.edges.includes(id) ? piece.edges.filter(e => e !== id) : [...piece.edges, id] });
+  const edit = (i, patch) => update({cutouts:piece.cutouts.map((c,j)=>j===i?fitCutout({...c,...patch},l,w):c)});
+  const add = (x,y) => {
+    if (!ready || !pending || piece.cutouts.length >= 12) return;
+    update({cutouts:[...piece.cutouts,fitCutout({type:pending,x,y},l,w)]});
+    setSelected(piece.cutouts.length);
+    setPending(null);
+  };
   const place = e => {
-    if (!pending || !piece.cutoutsEnabled || piece.cutouts.length >= 12) return;
+    if (!pending) { setSelected(null); return; }
     const rect = e.currentTarget.getBoundingClientRect();
-    const x = Math.round(bound((e.clientX - rect.left) / rect.width * 100));
-    const y = Math.round(bound((e.clientY - rect.top) / rect.height * 100));
-    update({ cutouts: [...piece.cutouts, { type: pending, x, y }] });
-    setPending(null);
+    add(bound((e.clientX - rect.left) / rect.width * 100), bound((e.clientY - rect.top) / rect.height * 100));
   };
-  const addCenter = () => {
-    if (!pending || piece.cutouts.length >= 12) return;
-    update({ cutouts: [...piece.cutouts, { type: pending, x: 50, y: 50 }] });
-    setPending(null);
+  const start = (e,i,mode) => {
+    if (!ready || e.button !== 0) return;
+    e.stopPropagation();
+    setSelected(i);
+    const c=fitCutout(piece.cutouts[i],l,w), r=slab.current.getBoundingClientRect();
+    gesture.current={i,mode,clientX:e.clientX,clientY:e.clientY,c,r};
+    e.currentTarget.setPointerCapture(e.pointerId);
   };
+  const move = (e,i) => {
+    const g=gesture.current;
+    if (!g || g.i!==i) return;
+    const dx=(e.clientX-g.clientX)/g.r.width, dy=(e.clientY-g.clientY)/g.r.height;
+    if(g.mode==="move") edit(i,{x:g.c.x+dx*100,y:g.c.y+dy*100});
+    else {
+      const lengthCm=Math.max(0.1,g.c.lengthCm+dx*l*2);
+      const widthCm=Math.max(0.1,g.c.widthCm+dy*w*2);
+      edit(i,g.c.type==="faucet"?{lengthCm:Math.max(lengthCm,widthCm),widthCm:Math.max(lengthCm,widthCm)}:{lengthCm,widthCm});
+    }
+  };
+  const finish=()=>{gesture.current=null;};
+  const active = Number.isInteger(selected) && piece.cutouts[selected] ? fitCutout(piece.cutouts[selected],l,w) : null;
+  const scale = factor => { if(active) edit(selected,{lengthCm:Math.max(.1,Math.round(active.lengthCm*factor*10)/10),widthCm:Math.max(.1,Math.round(active.widthCm*factor*10)/10)}); };
   return <div className="sm-diagram">
-    <div className="sm-diagram-heading"><strong>Vue de dessus</strong><small>Schéma indicatif</small></div>
-    <div className="sm-plan-layout">
-      <div className="sm-length">{l > 0 ? format(l) + " cm" : "Longueur"}</div>
-      <div className="sm-width">{w > 0 ? format(w) + " cm" : "Largeur"}</div>
-      <div className="sm-plan" style={{ aspectRatio: ratio, maxWidth: ratio < 1 ? "190px" : "100%" }}>
-        <div className={"sm-slab" + (pending ? " placing" : "")} ref={slab} onClick={place} aria-label="Zone de placement des découpes">
-          {piece.cutoutsEnabled && piece.cutouts.map((c,i) => <button type="button" key={i} onClick={e=>e.stopPropagation()} onPointerDown={e=>{e.stopPropagation();drag.current=i;e.currentTarget.setPointerCapture(e.pointerId)}} onPointerMove={e=>{if(drag.current===i)move(e,i)}} onPointerUp={()=>{drag.current=null}} onPointerCancel={()=>{drag.current=null}} className={"sm-cut-marker " + c.type} style={{ left: c.x + "%", top: c.y + "%" }} title={cutName(c.type) + " " + (i+1)} aria-label={cutName(c.type)+" "+(i+1)}>{i+1}<small>{format(c.x*l/100)} × {format(c.y*w/100)} cm</small></button>)}
-          {!piece.cutoutsEnabled && <span className="sm-plan-label">PIÈCE</span>}
+    <div className="sm-diagram-heading"><strong>Vue de dessus</strong><small>Schéma indicatif · cm</small></div>
+    {!ready && <p className="sm-note">Indiquez les dimensions de la pièce pour placer les ouvertures.</p>}
+    <div className="sm-plan-layout sm-ruled-layout">
+      <div className="sm-plan sm-ruled-plan" style={{ aspectRatio: ratio, width: "100%", maxWidth: (340*ratio)+"px", maxHeight:"none", minHeight:0 }}>
+        <div className="sm-ruler-x" aria-hidden="true">{xs.map(v=><span key={v} style={{left:(v/l*100)+"%"}}>{format(v)}</span>)}</div>
+        <div className="sm-ruler-y" aria-hidden="true">{ys.map(v=><span key={v} style={{top:(v/w*100)+"%"}}>{format(v)}</span>)}</div>
+        <div className={"sm-slab" + (pending&&ready ? " placing" : "")} ref={slab} onClick={place} aria-label="Zone de placement des découpes">
+          {ready && <div className="sm-ruler-grid" aria-hidden="true">{xs.slice(1,-1).map(v=><i key={"x"+v} className="vertical" style={{left:(v/l*100)+"%"}}/>)}{ys.slice(1,-1).map(v=><i key={"y"+v} className="horizontal" style={{top:(v/w*100)+"%"}}/>)}</div>}
+          {ready && piece.cutouts.map((raw,i) => {
+            const c=fitCutout(raw,l,w), isSelected=selected===i;
+            return <div key={i} className={"sm-cut-shape "+c.type+(isSelected?" selected":"")} style={{left:c.x+"%",top:c.y+"%",width:c.lengthCm/l*100+"%",height:c.widthCm/w*100+"%"}} onClick={e=>e.stopPropagation()}>
+              <button type="button" className="sm-cut-body" aria-label={cutName(c.type)+" "+(i+1)} aria-pressed={isSelected} onClick={()=>setSelected(i)} onPointerDown={e=>start(e,i,"move")} onPointerMove={e=>move(e,i)} onPointerUp={finish} onPointerCancel={finish}><span>{i+1}</span></button>
+              {isSelected && <><button type="button" className="sm-cut-resize" aria-label={"Redimensionner "+cutName(c.type)} title="Glissez pour redimensionner" onPointerDown={e=>start(e,i,"resize")} onPointerMove={e=>move(e,i)} onPointerUp={finish} onPointerCancel={finish}>↘</button><small className="sm-cut-size-label">{format(c.lengthCm)} × {format(c.widthCm)} cm</small></>}
+            </div>;
+          })}
         </div>
-        {piece.finishEnabled && EDGES.map(e => <button type="button" key={e.id} className={"sm-edge " + e.id + (piece.edges.includes(e.id) ? " selected" : "")} onClick={() => toggleEdge(e.id)} aria-label={"Finition – " + e.name} aria-pressed={piece.edges.includes(e.id)}><span>{piece.edges.includes(e.id) ? "✓" : "+"}</span></button>)}
+        {piece.finishEnabled && !pending && EDGES.map(e => <button type="button" key={e.id} className={"sm-edge " + e.id + (piece.edges.includes(e.id) ? " selected" : "")} onClick={() => toggleEdge(e.id)} aria-label={"Finition – " + e.name} aria-pressed={piece.edges.includes(e.id)}><span>{piece.edges.includes(e.id) ? "✓" : "+"}</span></button>)}
       </div>
     </div>
+    {active && ready && <div className="sm-size-controls"><strong>{cutName(active.type)} {selected+1} · {format(active.lengthCm)} × {format(active.widthCm)} cm</strong><div><button type="button" aria-label="Réduire la découpe" onClick={()=>scale(0.9)}>−</button><button type="button" aria-label="Agrandir la découpe" onClick={()=>scale(1.1)}>+</button></div></div>}
     {piece.finishEnabled && <div className="sm-edge-buttons">{EDGES.map(e => <button key={e.id} type="button" onClick={() => toggleEdge(e.id)} aria-pressed={piece.edges.includes(e.id)}>{piece.edges.includes(e.id) ? "✓ " : ""}{e.name}</button>)}</div>}
-    {pending && piece.cutoutsEnabled && <p className="sm-placement">Cliquez sur la pièce pour placer : <strong>{cutName(pending)}</strong>. <button type="button" onClick={addCenter}>Placer au centre</button><button type="button" onClick={() => setPending(null)}>Annuler</button></p>}
+    {pending && piece.cutoutsEnabled && <p className="sm-placement">Cliquez sur la pièce pour placer : <strong>{cutName(pending)}</strong>. <button type="button" disabled={!ready} onClick={()=>add(50,50)}>Placer au centre</button><button type="button" onClick={() => setPending(null)}>Annuler</button></p>}
   </div>;
 }
 
 function PieceCard({ piece, result, index, update, remove }) {
   const [pending, setPending] = useState(null);
-  const changeCutout = (i, patch) => update({cutouts:piece.cutouts.map((c,j) => j === i ? { ...c, ...patch } : c)});
+  const [selected, setSelected] = useState(null);
+  const l=Number(String(piece.length).replace(",", ".")), w=Number(String(piece.width).replace(",", "."));
+  const changeCutout = (i, patch) => update({cutouts:piece.cutouts.map((c,j) => j === i ? fitCutout({ ...c, ...patch },l,w) : c)});
   return <article className="sm-piece">
     <div className="sm-piece-header"><h3>Pièce {index+1}</h3>{remove && <button type="button" className="sm-remove" onClick={remove}>Supprimer</button>}</div>
     <div className="sm-fields">
-      <label>Longueur (cm)<input type="number" min="0.01" max="10000" step="any" inputMode="decimal" placeholder="220" value={piece.length} onChange={e => update({length:e.target.value})} /></label>
-      <label>Largeur (cm)<input type="number" min="0.01" max="10000" step="any" inputMode="decimal" placeholder="65" value={piece.width} onChange={e => update({width:e.target.value})} /></label>
+      <label>Longueur (cm)<input type="number" min="0.01" max="10000" step="any" inputMode="decimal" placeholder="220" value={piece.length} onChange={e => update({length:e.target.value,cutouts:piece.cutouts.map(c=>fitCutout(c,e.target.value,piece.width))})} /></label>
+      <label>Largeur (cm)<input type="number" min="0.01" max="10000" step="any" inputMode="decimal" placeholder="65" value={piece.width} onChange={e => update({width:e.target.value,cutouts:piece.cutouts.map(c=>fitCutout(c,piece.length,e.target.value))})} /></label>
       <label>Quantité<input type="number" min="1" max="1000" step="1" inputMode="numeric" value={piece.quantity} onChange={e => update({quantity:e.target.value})} /></label>
     </div>
     <div className="sm-options">
@@ -81,20 +113,23 @@ function PieceCard({ piece, result, index, update, remove }) {
       </div>}
       <label className="sm-switch"><input type="checkbox" checked={piece.cutoutsEnabled} onChange={e => { update({cutoutsEnabled:e.target.checked}); setPending(null); }} /><span>Découpes techniques</span><small>Facultatif</small></label>
       {piece.cutoutsEnabled && <div className="sm-option-body">
-        <p>Choisissez une découpe, puis indiquez sa position sur la pièce.</p>
-        <div className="sm-cut-types">{CUTOUTS.map(c => <button type="button" key={c.id} onClick={() => setPending(c.id)} aria-pressed={pending === c.id} disabled={piece.cutouts.length >= 12}>+ {c.name} · {money(c.price)}</button>)}</div>
+        <p>Choisissez une découpe et placez-la. Cliquez sur l’ouverture pour la déplacer ou modifier ses dimensions avec la poignée ↘ ou les boutons − / +.</p>
+        <div className="sm-cut-types">{CUTOUTS.map(c => <button type="button" key={c.id} onClick={() => {setPending(c.id);setSelected(null)}} aria-pressed={pending === c.id} disabled={piece.cutouts.length >= 12}>+ {c.name} · {money(c.price)}</button>)}</div>
         <small className="sm-note">Prix par ouverture, multiplié par la quantité de pièces.</small>
       </div>}
-      {piece.cutoutsEnabled && <PieceDiagram piece={piece} update={update} pending={pending} setPending={setPending} />}
+      {piece.cutoutsEnabled && <PieceDiagram piece={piece} update={update} pending={pending} setPending={setPending} selected={selected} setSelected={setSelected} />}
       {piece.finishEnabled && !piece.cutoutsEnabled && <div className="sm-edge-buttons">{EDGES.map(e=><button type="button" key={e.id} aria-pressed={piece.edges.includes(e.id)} onClick={()=>update({edges:piece.edges.includes(e.id)?piece.edges.filter(x=>x!==e.id):[...piece.edges,e.id]})}>{e.name}</button>)}</div>}
-      {piece.cutoutsEnabled && piece.cutouts.map((c,i) => <div key={i} className="sm-cut-row">
-        <div><strong>{i+1}. {cutName(c.type)}</strong><button type="button" className="sm-remove" onClick={() => update({cutouts:piece.cutouts.filter((_,j) => j !== i)})}>Retirer</button></div>
+      {piece.cutoutsEnabled && piece.cutouts.map((c,i) => <div key={i} className={"sm-cut-row"+(selected===i?" active":"")}>
+        <div><button type="button" className="sm-cut-select" onClick={()=>setSelected(i)} aria-pressed={selected===i}>{i+1}. {cutName(c.type)}</button><button type="button" className="sm-remove" onClick={() => {update({cutouts:piece.cutouts.filter((_,j) => j !== i)});setSelected(null)}}>Retirer</button></div>
         <div className="sm-cut-position">
-          <label>Depuis la gauche (cm)<input type="number" min="0" step="0.1" max={Number(piece.length)||0} value={Number((c.x*(Number(piece.length)||0)/100).toFixed(2))} onChange={e => changeCutout(i,{x:bound(Number(e.target.value)*100/(Number(piece.length)||1))})} /></label>
-          <label>Depuis le haut (cm)<input type="number" min="0" step="0.1" max={Number(piece.width)||0} value={Number((c.y*(Number(piece.width)||0)/100).toFixed(2))} onChange={e => changeCutout(i,{y:bound(Number(e.target.value)*100/(Number(piece.width)||1))})} /></label>
+          {c.type==="faucet" ? <label>Diamètre (cm)<input type="number" min="0.1" step="0.1" max={Math.min(l,w)||0} value={Number((c.lengthCm||0).toFixed(2))} onFocus={()=>setSelected(i)} onChange={e=>changeCutout(i,{lengthCm:Number(e.target.value),widthCm:Number(e.target.value)})}/></label> : <>
+          <label>Longueur découpe (cm)<input type="number" min="0.1" step="0.1" max={l||0} value={Number((c.lengthCm||0).toFixed(2))} onFocus={()=>setSelected(i)} onChange={e=>changeCutout(i,{lengthCm:Number(e.target.value)})}/></label>
+          <label>Largeur découpe (cm)<input type="number" min="0.1" step="0.1" max={w||0} value={Number((c.widthCm||0).toFixed(2))} onFocus={()=>setSelected(i)} onChange={e=>changeCutout(i,{widthCm:Number(e.target.value)})}/></label></>}
+          <label>Centre depuis la gauche (cm)<input type="number" min="0" step="0.1" max={l||0} value={Number((c.x*(l||0)/100).toFixed(2))} onFocus={()=>setSelected(i)} onChange={e => changeCutout(i,{x:bound(Number(e.target.value)*100/(l||1))})} /></label>
+          <label>Centre depuis le haut (cm)<input type="number" min="0" step="0.1" max={w||0} value={Number((c.y*(w||0)/100).toFixed(2))} onFocus={()=>setSelected(i)} onChange={e => changeCutout(i,{y:bound(Number(e.target.value)*100/(w||1))})} /></label>
         </div>
       </div>)}
-      {piece.cutoutsEnabled && piece.cutouts.length > 0 && <small className="sm-note">Positions indicatives ; dimensions et faisabilité des ouvertures à valider. Identiques pour chaque exemplaire de cette pièce.</small>}
+      {piece.cutoutsEnabled && piece.cutouts.length > 0 && <small className="sm-note">Dimensions et positions indicatives (centre de la découpe), à valider avec les gabarits des appareils et l’atelier. Identiques pour chaque exemplaire de cette pièce.</small>}
     </div>
   </article>;
 }
