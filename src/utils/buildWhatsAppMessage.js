@@ -71,15 +71,15 @@ const buildSurMesureMessage = ({ order, client, quoteId }) => {
   const piecesText = (order.pieces || []).map(piece => {
     const finish = FINISHES.find(f => f.id === piece.finishType);
     const edges = (piece.edges || []).map(id => EDGES.find(e => e.id === id)?.name || id).join(", ");
-    const cuts = (piece.cutouts || []).map((c,i) => `${i+1}. ${CUTOUTS.find(t => t.id === c.type)?.name || c.type} — ${c.x}% depuis gauche, ${c.y}% depuis haut`).join("\n");
+    const cuts = (piece.cutouts || []).map((c,i) => `${i+1}. ${CUTOUTS.find(t => t.id === c.type)?.name || c.type} · ${preciseMoney(c.price)} — ${c.x}% depuis gauche, ${c.y}% depuis haut`).join("\n");
     return `📐 PIÈCE ${piece.index}
 Longueur : ${piece.length} cm
 Largeur : ${piece.width} cm
 Quantité : ${piece.quantity}
 Surface totale : ${fmt(piece.totalSurface)} m²
 Finition : ${piece.finishEnabled && finish ? `${finish.name} · ${edges} · ${fmt(piece.finishingLength)} ml · ${preciseMoney(piece.finishingTotal)}` : "Sans finition"}
-Découpes : ${piece.cutoutsEnabled && cuts ? "\n" + cuts + "\nPositions indicatives, tarif à confirmer (par exemplaire)." : "Sans découpe technique"}
-Total pièce (hors pose et découpes) : ${preciseMoney(piece.totalPrice)}`;
+Découpes : ${piece.cutoutsEnabled && cuts ? "\n" + cuts + "\nPositions indicatives, prix par ouverture." : "Sans découpe technique"}
+Total pièce (hors pose) : ${preciseMoney(piece.totalPrice)}`;
   }).join("\n\n") || "-";
   return `🟨 DEMANDE DE DEVIS — MARBRE DE CLASSE
 Référence : #${quoteId || "-"}
@@ -92,12 +92,12 @@ ${piecesText}
 ${line}
 Nombre de pièces : ${order.totalQuantity || 0}
 Surface totale : ${fmt(order.totalSurface)} m²
-${order.pricingVersion === 2 ? `Matière : ${preciseMoney(order.materialTotal)}
+${order.pricingVersion === 3 ? `Matière : ${preciseMoney(order.materialTotal)}
 Finitions : ${preciseMoney(order.finishingTotal)}
 Installation : ${order.installation ? `Oui · 800 DH/m² · ${preciseMoney(order.installationTotal)}` : "Non"}
-Découpes : ${order.cutoutCount ? `${order.cutoutCount} · tarif sur devis` : "Aucune"}` : ""}
+Découpes : ${order.cutoutCount ? `${order.cutoutCount} · ${preciseMoney(order.cutoutTotal)}` : "Aucune"}` : ""}
 Total estimatif : ${preciseMoney(order.totalPrice)}
-${order.pricingVersion === 2 ? "Hors livraison et frais éventuels de découpes à confirmer." : ""}
+${order.pricingVersion === 3 ? "Hors livraison." : ""}
 ${line}
 ${buildClientSection(client)}
 ${line}

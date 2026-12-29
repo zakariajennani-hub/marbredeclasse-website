@@ -51,7 +51,7 @@ export default function QuoteRequestPage() {
 
   useEffect(() => {
     const saved = readQuoteOrder();
-    if (saved?.orderType === "sur_mesure" && saved.pricingVersion !== 2) {
+    if (saved?.orderType === "sur_mesure" && saved.pricingVersion !== 3 && !(saved.pricingVersion === 2 && !saved.cutoutCount)) {
       setFormError("Le tarif sur mesure a changé. Veuillez recommencer votre configuration.");
       setOrder(null);
     } else setOrder(saved);
@@ -211,7 +211,7 @@ export default function QuoteRequestPage() {
                 <div className="quote-summary-total"><small>Prix estimatif</small><strong>{Math.round(Number(order.total || 0)).toLocaleString("fr-FR")} DH</strong></div>
               </div>
             </section>}
-            {order.orderType === "sur_mesure" && order.cutoutCount > 0 && <p>Les découpes techniques feront l’objet d’un tarif à confirmer.</p>}
+            {order.orderType === "sur_mesure" && order.cutoutCount > 0 && <p>Les découpes techniques sont incluses dans le prix estimatif.</p>}
 
             <div className="quote-form-grid">
               <label>Nom complet

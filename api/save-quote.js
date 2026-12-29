@@ -126,7 +126,7 @@ export default async function handler(req, res) {
     // Independently price configurable stone orders using the same fixed tariff as the UI.
     // Old drafts must be reconfigured when the catalogue/prices change.
     if (order.mode === "sur_mesure" || order.orderType === "sur_mesure") {
-      const canonical = order.pricingVersion === 2
+      const canonical = (order.pricingVersion === 3 || (order.pricingVersion === 2 && !order.cutoutCount))
         ? buildSurMesureOrder(productId, order.pieces, order.installation)
         : null;
       if (!canonical || canonical.productName !== productName ||

@@ -79,8 +79,8 @@ function PieceCard({ piece, result, index, update, remove }) {
       <label className="sm-switch"><input type="checkbox" checked={piece.cutoutsEnabled} onChange={e => { update({cutoutsEnabled:e.target.checked}); setPending(null); }} /><span>Découpes techniques</span><small>Facultatif</small></label>
       {piece.cutoutsEnabled && <div className="sm-option-body">
         <p>Choisissez une découpe, puis indiquez sa position sur la pièce.</p>
-        <div className="sm-cut-types">{CUTOUTS.map(c => <button type="button" key={c.id} onClick={() => setPending(c.id)} aria-pressed={pending === c.id} disabled={piece.cutouts.length >= 12}>+ {c.name}</button>)}</div>
-        <small className="sm-note">Tarif des découpes à confirmer. Non inclus dans l'estimation.</small>
+        <div className="sm-cut-types">{CUTOUTS.map(c => <button type="button" key={c.id} onClick={() => setPending(c.id)} aria-pressed={pending === c.id} disabled={piece.cutouts.length >= 12}>+ {c.name} · {money(c.price)}</button>)}</div>
+        <small className="sm-note">Prix par ouverture, multiplié par la quantité de pièces.</small>
       </div>}
       <PieceDiagram piece={piece} update={update} pending={pending} setPending={setPending} />
       {piece.cutoutsEnabled && piece.cutouts.map((c,i) => <div key={i} className="sm-cut-row">
@@ -129,7 +129,7 @@ export default function SurMesureCalculator({ marble }) {
     <h2>Configurez vos mesures</h2>
     {pieces.map((p,i) => <PieceCard key={p.id} piece={p} result={c.detailedPieces[i]} index={i} update={patch => updatePiece(p.id,patch)} remove={pieces.length > 1 ? () => setPieces(prev => prev.filter(x => x.id !== p.id)) : null}/>)}
     <button className="sm-add" type="button" disabled={pieces.length >= MAX_PIECES} onClick={() => setPieces(prev => prev.length < MAX_PIECES ? [...prev,newPiece(nextId.current++)] : prev)}>+ Ajouter une autre pièce</button>
-    <label className="sm-install"><input type="checkbox" checked={installation} onChange={e => setInstallation(e.target.checked)} /><div><strong>Installation / pose</strong><small>800 DH / m² · Facultatif</small></div></label>
+    <label className="sm-install"><input type="checkbox" checked={installation} onChange={e => setInstallation(e.target.checked)} /><div><strong>Installation / pose</strong><small>{INSTALLATION_PRICE} DH / m² · Sur la surface totale des pièces · Facultatif</small></div></label>
     <div className="sm-summary" aria-live="polite">
       <h2>Récapitulatif</h2>
       <div><span>Matière</span><strong>{marble.name}</strong></div>
@@ -138,9 +138,9 @@ export default function SurMesureCalculator({ marble }) {
       <div><span>Matière · 989 DH/m²</span><strong>{money(c.materialTotal)}</strong></div>
       {pieces.some(p => p.finishEnabled) && <div><span>Finition · {format(c.finishingLength)} ml</span><strong>{money(c.finishingTotal)}</strong></div>}
       {installation && <div><span>Pose · {format(c.totalSurface)} m²</span><strong>{money(c.installationTotal)}</strong></div>}
-      {pieces.some(p => p.cutoutsEnabled) && <div><span>Découpes ({c.cutoutCount})</span><strong>Sur devis</strong></div>}
+      {pieces.some(p => p.cutoutsEnabled) && <div><span>Découpes ({c.cutoutCount})</span><strong>{money(c.cutoutTotal)}</strong></div>}
       <div className="sm-total"><span>Total estimatif</span><strong>{money(c.totalPrice)}</strong></div>
-      <small className="sm-note">Hors livraison et éventuels frais de découpes à confirmer.</small>
+      <small className="sm-note">Hors livraison.</small>
     </div>
     {!c.valid && <p className="sm-note">Renseignez toutes les mesures et les options activées pour confirmer.</p>}
     {error && <p className="sm-error" role="alert">{error}</p>}
