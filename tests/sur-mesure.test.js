@@ -34,7 +34,7 @@ test("multiple pieces, short/long sides, cutouts priced, disabled options exclud
   assert.equal(o.pieces[1].cutouts.length,0);
   const msg=buildWhatsAppMessage({order:o,client:{},quoteId:"test"});
   assert.match(msg,/Finition 45°/);
-  assert.match(msg,/20% depuis gauche, 30% depuis haut/);
+  assert.match(msg,/40 cm depuis gauche, 18 cm depuis haut/);
   assert.match(msg,/4 · 560 DH/);
 });
 test("invalid dimensions, fractional quantities, duplicate edge, invalid position and incomplete activated options",()=>{

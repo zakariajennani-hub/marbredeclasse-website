@@ -71,7 +71,7 @@ const buildSurMesureMessage = ({ order, client, quoteId }) => {
   const piecesText = (order.pieces || []).map(piece => {
     const finish = FINISHES.find(f => f.id === piece.finishType);
     const edges = (piece.edges || []).map(id => EDGES.find(e => e.id === id)?.name || id).join(", ");
-    const cuts = (piece.cutouts || []).map((c,i) => `${i+1}. ${CUTOUTS.find(t => t.id === c.type)?.name || c.type} · ${preciseMoney(c.price)} — ${c.x}% depuis gauche, ${c.y}% depuis haut`).join("\n");
+    const cuts = (piece.cutouts || []).map((c,i) => `${i+1}. ${CUTOUTS.find(t => t.id === c.type)?.name || c.type} · ${preciseMoney(c.price)} — ${c.xCm ?? Math.round(c.x*piece.length)/100} cm depuis gauche, ${c.yCm ?? Math.round(c.y*piece.width)/100} cm depuis haut`).join("\n");
     return `📐 PIÈCE ${piece.index}
 Longueur : ${piece.length} cm
 Largeur : ${piece.width} cm
@@ -97,7 +97,7 @@ Finitions : ${preciseMoney(order.finishingTotal)}
 Installation : ${order.installation ? `Oui · 800 DH/m² · ${preciseMoney(order.installationTotal)}` : "Non"}
 Découpes : ${order.cutoutCount ? `${order.cutoutCount} · ${preciseMoney(order.cutoutTotal)}` : "Aucune"}` : ""}
 Total estimatif : ${preciseMoney(order.totalPrice)}
-${order.pricingVersion === 3 ? "Hors livraison." : ""}
+${order.pricingVersion === 3 ? (order.installation ? "Transport inclus avec la pose clé en main." : "Hors livraison.") : ""}
 ${line}
 ${buildClientSection(client)}
 ${line}

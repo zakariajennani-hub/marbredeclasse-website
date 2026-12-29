@@ -114,3 +114,5 @@
 /* The shared site header is positioned absolutely. Reserve its height. */
 .sm-page{padding-top:145px}
 @media(max-width:760px){.sm-page{padding-top:110px}}
+
+.sm-catalog{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:24px}.sm-catalog-item{display:block;background:white;border:1px solid #deded4;border-radius:16px;overflow:hidden;text-decoration:none;color:inherit;padding-bottom:20px}.sm-catalog-item img{width:100%;aspect-ratio:4/3;object-fit:cover}.sm-catalog-item h2,.sm-catalog-item p,.sm-catalog-item strong{margin:14px 20px}.sm-cut-marker{pointer-events:auto;touch-action:none;cursor:grab;z-index:3}.sm-cut-marker:active{cursor:grabbing}.sm-cut-marker small{position:absolute;top:100%;white-space:nowrap;background:white;color:#333;padding:2px 4px;font-size:10px}
