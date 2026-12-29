@@ -1,6 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
 import { buildRequest, id as offerId } from "../lib/offer14.js";
 import crypto from "node:crypto";
+import { buildSurMesureOrder } from "../lib/surMesure.js";
 import {queueCrmPush} from "../lib/crmPush.js";
 
 const supabase = createClient(
@@ -114,12 +115,25 @@ export default async function handler(req, res) {
     const productName = clean(body.product_name, 250);
     const productId = clean(body.product_id, 200);
     const productCategory = clean(body.product_category, 160);
-    const order = body.order_data;
+    let order = body.order_data;
 
     if (!clientName || !city || !/^\+?[0-9\s().-]{9,20}$/.test(phone) ||
         !productName || !order || typeof order !== "object" || Array.isArray(order) ||
         !Number.isFinite(totalPrice) || totalPrice < 0 || totalPrice > 100000000) {
       return res.status(400).json({ success: false, error: "Données du devis invalides." });
+    }
+
+    // Independently price configurable stone orders using the same fixed tariff as the UI.
+    // Old drafts must be reconfigured when the catalogue/prices change.
+    if (order.mode === "sur_mesure" || order.orderType === "sur_mesure") {
+      const canonical = order.pricingVersion === 2
+        ? buildSurMesureOrder(productId, order.pieces, order.installation)
+        : null;
+      if (!canonical || canonical.productName !== productName ||
+          canonical.category !== productCategory || Math.abs(canonical.total - totalPrice) > 0.009) {
+        return res.status(400).json({success:false,error:"Devis sur mesure à recalculer. Veuillez reconfigurer vos pièces."});
+      }
+      order = canonical;
     }
 
     // The chosen product and amount must agree with the order payload.

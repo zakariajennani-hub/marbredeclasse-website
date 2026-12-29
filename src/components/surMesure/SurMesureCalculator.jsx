@@ -1,274 +1,149 @@
 import { useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { trackAddToCart, trackCustomEvent, trackInitiateCheckout } from "../../utils/analytics";
+import { MATERIAL_PRICE, INSTALLATION_PRICE, FINISHES, EDGES, CUTOUTS, MAX_PIECES, newPiece, calculateQuote, buildSurMesureOrder, money } from "../../../lib/surMesure.js";
 
-import {
-  trackAddToCart,
-  trackBeginSurMesureQuote,
-  trackInitiateCheckout,
-} from "../../utils/analytics";
+const cutName = type => CUTOUTS.find(c => c.id === type)?.name || type;
+const format = n => Number(n || 0).toLocaleString("fr-FR", { maximumFractionDigits: 3 });
+const bound = (value) => Math.max(0, Math.min(100, Number(value) || 0));
 
-const createPiece = (id) => ({
-  id,
-  length: "",
-  width: "",
-  quantity: 1,
-});
+function FinishProfile({ type }) {
+  const profiles = {
+    "45": "M10 16H75L105 46V72H10Z",
+    rounded: "M10 16H77Q105 16 105 44Q105 72 77 72H10Z",
+    recessed: "M10 16H105V33H88V51H105V72H10Z",
+    normal: "M10 16H102V72H10Z",
+  };
+  return <svg className="sm-profile" viewBox="0 0 116 88" aria-hidden="true">
+    <path d={profiles[type]} fill="#d5d5c9" stroke="#6b7262" strokeWidth="2" strokeLinejoin="round" />
+    <path d="M16 23H70" stroke="white" strokeWidth="3" strokeLinecap="round" />
+    <path d={type === "45" ? "M75 16L105 46" : type === "rounded" ? "M77 16Q105 16 105 44Q105 72 77 72" : type === "recessed" ? "M105 16V33H88V51H105V72" : "M102 16V72"} stroke="#404c33" strokeWidth="4" strokeLinecap="round" fill="none" />
+  </svg>;
+}
 
-const toNumber = (value) => {
-  return Number(String(value).replace(",", ".")) || 0;
-};
+function PieceDiagram({ piece, update, pending, setPending }) {
+  const l = Number(String(piece.length).replace(",", ".")), w = Number(String(piece.width).replace(",", "."));
+  const ratio = l > 0 && w > 0 ? Math.min(4, Math.max(0.4, l / w)) : 2;
+  const toggleEdge = id => update({ edges: piece.edges.includes(id) ? piece.edges.filter(e => e !== id) : [...piece.edges, id] });
+  const place = e => {
+    if (!pending || !piece.cutoutsEnabled || piece.cutouts.length >= 12) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const x = Math.round(bound((e.clientX - rect.left) / rect.width * 100));
+    const y = Math.round(bound((e.clientY - rect.top) / rect.height * 100));
+    update({ cutouts: [...piece.cutouts, { type: pending, x, y }] });
+    setPending(null);
+  };
+  const addCenter = () => {
+    if (!pending || piece.cutouts.length >= 12) return;
+    update({ cutouts: [...piece.cutouts, { type: pending, x: 50, y: 50 }] });
+    setPending(null);
+  };
+  return <div className="sm-diagram">
+    <div className="sm-diagram-heading"><strong>Vue de dessus</strong><small>Schéma indicatif</small></div>
+    <div className="sm-plan-layout">
+      <div className="sm-length">{l > 0 ? format(l) + " cm" : "Longueur"}</div>
+      <div className="sm-width">{w > 0 ? format(w) + " cm" : "Largeur"}</div>
+      <div className="sm-plan" style={{ aspectRatio: ratio, maxWidth: ratio < 1 ? "190px" : "100%" }}>
+        <div className={"sm-slab" + (pending ? " placing" : "")} onClick={place} aria-label="Zone de placement des découpes">
+          {piece.cutoutsEnabled && piece.cutouts.map((c,i) => <span key={i} className={"sm-cut-marker " + c.type} style={{ left: c.x + "%", top: c.y + "%" }} title={cutName(c.type) + " " + (i+1)} aria-hidden="true">{i+1}</span>)}
+          {!piece.cutoutsEnabled && <span className="sm-plan-label">PIÈCE</span>}
+        </div>
+        {piece.finishEnabled && EDGES.map(e => <button type="button" key={e.id} className={"sm-edge " + e.id + (piece.edges.includes(e.id) ? " selected" : "")} onClick={() => toggleEdge(e.id)} aria-label={"Finition – " + e.name} aria-pressed={piece.edges.includes(e.id)}><span>{piece.edges.includes(e.id) ? "✓" : "+"}</span></button>)}
+      </div>
+    </div>
+    {piece.finishEnabled && <div className="sm-edge-buttons">{EDGES.map(e => <button key={e.id} type="button" onClick={() => toggleEdge(e.id)} aria-pressed={piece.edges.includes(e.id)}>{piece.edges.includes(e.id) ? "✓ " : ""}{e.name}</button>)}</div>}
+    {pending && piece.cutoutsEnabled && <p className="sm-placement">Cliquez sur la pièce pour placer : <strong>{cutName(pending)}</strong>. <button type="button" onClick={addCenter}>Placer au centre</button><button type="button" onClick={() => setPending(null)}>Annuler</button></p>}
+  </div>;
+}
+
+function PieceCard({ piece, result, index, update, remove }) {
+  const [pending, setPending] = useState(null);
+  const changeCutout = (i, patch) => update({cutouts:piece.cutouts.map((c,j) => j === i ? { ...c, ...patch } : c)});
+  return <article className="sm-piece">
+    <div className="sm-piece-header"><h3>Pièce {index+1}</h3>{remove && <button type="button" className="sm-remove" onClick={remove}>Supprimer</button>}</div>
+    <div className="sm-fields">
+      <label>Longueur (cm)<input type="number" min="0.01" max="10000" step="any" inputMode="decimal" placeholder="220" value={piece.length} onChange={e => update({length:e.target.value})} /></label>
+      <label>Largeur (cm)<input type="number" min="0.01" max="10000" step="any" inputMode="decimal" placeholder="65" value={piece.width} onChange={e => update({width:e.target.value})} /></label>
+      <label>Quantité<input type="number" min="1" max="1000" step="1" inputMode="numeric" value={piece.quantity} onChange={e => update({quantity:e.target.value})} /></label>
+    </div>
+    <div className="sm-options">
+      <label className="sm-switch"><input type="checkbox" checked={piece.finishEnabled} onChange={e => update({finishEnabled:e.target.checked})} /><span>Finition des chants</span><small>Facultatif</small></label>
+      {piece.finishEnabled && <div className="sm-option-body">
+        <p>Sélectionnez les chants sur le schéma et choisissez leur profil.</p>
+        <div className="sm-finishes">{FINISHES.map(f => <button type="button" key={f.id} aria-pressed={piece.finishType === f.id} onClick={() => update({finishType:f.id})}>
+          <FinishProfile type={f.id}/><strong>{f.name}</strong><small>{f.price} DH/ml</small>
+        </button>)}</div>
+        <small className="sm-note">Profils illustratifs, à confirmer avec l'atelier.</small>
+        {result.finishingLength > 0 && <p className="sm-inline-price">{format(result.finishingLength)} ml · {money(result.finishingTotal)}</p>}
+      </div>}
+      <label className="sm-switch"><input type="checkbox" checked={piece.cutoutsEnabled} onChange={e => { update({cutoutsEnabled:e.target.checked}); setPending(null); }} /><span>Découpes techniques</span><small>Facultatif</small></label>
+      {piece.cutoutsEnabled && <div className="sm-option-body">
+        <p>Choisissez une découpe, puis indiquez sa position sur la pièce.</p>
+        <div className="sm-cut-types">{CUTOUTS.map(c => <button type="button" key={c.id} onClick={() => setPending(c.id)} aria-pressed={pending === c.id} disabled={piece.cutouts.length >= 12}>+ {c.name}</button>)}</div>
+        <small className="sm-note">Tarif des découpes à confirmer. Non inclus dans l'estimation.</small>
+      </div>}
+      <PieceDiagram piece={piece} update={update} pending={pending} setPending={setPending} />
+      {piece.cutoutsEnabled && piece.cutouts.map((c,i) => <div key={i} className="sm-cut-row">
+        <div><strong>{i+1}. {cutName(c.type)}</strong><button type="button" className="sm-remove" onClick={() => update({cutouts:piece.cutouts.filter((_,j) => j !== i)})}>Retirer</button></div>
+        <div className="sm-cut-position">
+          <label>Depuis la gauche (%)<input type="number" min="0" max="100" value={c.x} onChange={e => changeCutout(i,{x:bound(e.target.value)})} /></label>
+          <label>Depuis le haut (%)<input type="number" min="0" max="100" value={c.y} onChange={e => changeCutout(i,{y:bound(e.target.value)})} /></label>
+        </div>
+      </div>)}
+      {piece.cutoutsEnabled && piece.cutouts.length > 0 && <small className="sm-note">Positions indicatives ; dimensions et faisabilité des ouvertures à valider. Identiques pour chaque exemplaire de cette pièce.</small>}
+    </div>
+  </article>;
+}
 
 export default function SurMesureCalculator({ marble }) {
   const navigate = useNavigate();
-  const hasTrackedBeginQuote = useRef(false);
-
-  const [pieces, setPieces] = useState([createPiece(1)]);
-
-  const updatePiece = (id, field, value) => {
-    if (!hasTrackedBeginQuote.current && value) {
-      hasTrackedBeginQuote.current = true;
-
-      trackBeginSurMesureQuote({
-        marbleName: marble.name,
-        value: marble.price_per_m2,
-      });
+  const nextId = useRef(2);
+  const began = useRef(false);
+  const [pieces, setPieces] = useState([newPiece(1)]);
+  const [installation, setInstallation] = useState(false);
+  const [error, setError] = useState("");
+  const c = useMemo(() => calculateQuote(pieces, installation), [pieces, installation]);
+  function updatePiece(id, patch) {
+    setError("");
+    if (!began.current && (patch.length || patch.width)) {
+      began.current = true;
+      trackCustomEvent("begin_sur_mesure_quote", { marble_name:marble.name, product_id:marble.id, source:"sur_mesure", currency:"MAD", value:MATERIAL_PRICE });
     }
-
-    setPieces((currentPieces) =>
-      currentPieces.map((piece) =>
-        piece.id === id ? { ...piece, [field]: value } : piece
-      )
-    );
-  };
-
-  const addPiece = () => {
-    setPieces((currentPieces) => [...currentPieces, createPiece(Date.now())]);
-  };
-
-  const removePiece = (id) => {
-    setPieces((currentPieces) =>
-      currentPieces.length === 1
-        ? currentPieces
-        : currentPieces.filter((piece) => piece.id !== id)
-    );
-  };
-
-  const calculations = useMemo(() => {
-    const detailedPieces = pieces.map((piece, index) => {
-      const length = toNumber(piece.length);
-      const width = toNumber(piece.width);
-      const quantity = Math.max(1, toNumber(piece.quantity));
-
-      const unitSurface = (length * width) / 10000;
-      const totalSurface = unitSurface * quantity;
-      const totalPrice = totalSurface * marble.price_per_m2;
-
-      return {
-        ...piece,
-        index: index + 1,
-        length,
-        width,
-        quantity,
-        unitSurface,
-        totalSurface,
-        totalPrice,
-      };
-    });
-
-    const totalSurface = detailedPieces.reduce(
-      (sum, piece) => sum + piece.totalSurface,
-      0
-    );
-
-    const totalPrice = detailedPieces.reduce(
-      (sum, piece) => sum + piece.totalPrice,
-      0
-    );
-
-    const totalQuantity = detailedPieces.reduce(
-      (sum, piece) => sum + piece.quantity,
-      0
-    );
-
-    return {
-      detailedPieces,
-      totalSurface,
-      totalPrice,
-      totalQuantity,
-    };
-  }, [pieces, marble.price_per_m2]);
-
-  const confirmDevis = () => {
-    const order = {
-      orderType: "sur_mesure",
-      mode: "sur_mesure",
-      productType: "Marbre sur mesure",
-      productId: marble.id,
-      productSlug: marble.slug,
-      productName: marble.name,
-      category: marble.category,
-      pricePerM2: marble.price_per_m2,
-      pieces: calculations.detailedPieces.map((piece) => ({
-        index: piece.index,
-        length: piece.length,
-        width: piece.width,
-        quantity: piece.quantity,
-        unitSurface: Number(piece.unitSurface.toFixed(2)),
-        totalSurface: Number(piece.totalSurface.toFixed(2)),
-        totalPrice: Math.round(piece.totalPrice),
-      })),
-      totalQuantity: calculations.totalQuantity,
-      totalSurface: Number(calculations.totalSurface.toFixed(2)),
-      totalPrice: Math.round(calculations.totalPrice),
-      total: Math.round(calculations.totalPrice),
-      totals: { finalTotal: Math.round(calculations.totalPrice) },
-      sourcePage: `/sur-mesure/${marble.slug}`,
-    };
-
-    trackAddToCart({
-      value: order.totalPrice,
-      productName: marble.name,
-      productId: marble.id,
-      quantity: order.totalQuantity,
-      category: "sur_mesure",
-    });
-
-    trackInitiateCheckout({
-      value: order.totalPrice,
-      itemsCount: order.totalQuantity,
-      source: "sur_mesure",
-    });
-
-    localStorage.setItem("marbre_devis_order", JSON.stringify(order));
-    localStorage.removeItem("vasqueOrder");
+    setPieces(prev => prev.map(p => p.id === id ? {...p,...patch} : p));
+  }
+  function confirm() {
+    const order = buildSurMesureOrder(marble.id, pieces, installation);
+    if (!order) { setError("Vérifiez les dimensions, quantités, chants et positions de chaque pièce."); return; }
+    try {
+      localStorage.setItem("marbre_devis_order", JSON.stringify(order));
+      localStorage.removeItem("vasqueOrder");
+    } catch {
+      setError("Impossible de préparer le devis. Vérifiez les paramètres de stockage de votre navigateur.");
+      return;
+    }
+    trackAddToCart({value:order.totalPrice,productName:marble.name,productId:marble.id,quantity:order.totalQuantity,category:"sur_mesure"});
+    trackInitiateCheckout({value:order.totalPrice,itemsCount:order.totalQuantity,source:"sur_mesure"});
     navigate("/devis");
-  };
-
-  return (
-    <section className="surmesure-calculator">
-      <div className="surmesure-calculator-header">
-        <div>
-          <h2>Configurez vos mesures</h2>
-          <p>Indiquez la longueur, la largeur et la quantité souhaitée.</p>
-        </div>
-
-        <span>{marble.name}</span>
-      </div>
-
-      <div className="surmesure-calculator-layout">
-        <div className="surmesure-pieces-list">
-          {calculations.detailedPieces.map((piece) => (
-            <div key={piece.id} className="surmesure-piece-card">
-              <div className="surmesure-piece-card-header">
-                <h3>Pièce {piece.index}</h3>
-
-                {pieces.length > 1 && (
-                  <button type="button" onClick={() => removePiece(piece.id)}>
-                    Supprimer
-                  </button>
-                )}
-              </div>
-
-              <div className="surmesure-piece-fields">
-                <label>
-                  Longueur (cm)
-                  <input
-                    type="number"
-                    min="0"
-                    placeholder="Ex: 220"
-                    value={
-                      pieces.find((item) => item.id === piece.id)?.length || ""
-                    }
-                    onChange={(event) =>
-                      updatePiece(piece.id, "length", event.target.value)
-                    }
-                  />
-                </label>
-
-                <label>
-                  Largeur (cm)
-                  <input
-                    type="number"
-                    min="0"
-                    placeholder="Ex: 65"
-                    value={
-                      pieces.find((item) => item.id === piece.id)?.width || ""
-                    }
-                    onChange={(event) =>
-                      updatePiece(piece.id, "width", event.target.value)
-                    }
-                  />
-                </label>
-
-                <label>
-                  Quantité
-                  <input
-                    type="number"
-                    min="1"
-                    placeholder="Ex: 1"
-                    value={
-                      pieces.find((item) => item.id === piece.id)?.quantity || 1
-                    }
-                    onChange={(event) =>
-                      updatePiece(piece.id, "quantity", event.target.value)
-                    }
-                  />
-                </label>
-              </div>
-
-              <button
-                type="button"
-                className="surmesure-add-piece-button"
-                onClick={addPiece}
-              >
-                + Ajouter une autre pièce
-              </button>
-            </div>
-          ))}
-        </div>
-
-        <aside className="surmesure-summary-card">
-          <h3>Récapitulatif</h3>
-
-          <div className="surmesure-summary-line">
-            <span>Marbre</span>
-            <strong>{marble.name}</strong>
-          </div>
-
-          <div className="surmesure-summary-line">
-            <span>Prix / m²</span>
-            <strong>{marble.price_per_m2.toLocaleString("fr-FR")} DH</strong>
-          </div>
-
-          <div className="surmesure-summary-line">
-            <span>Nombre de pièces</span>
-            <strong>{calculations.totalQuantity}</strong>
-          </div>
-
-          <div className="surmesure-summary-line">
-            <span>Surface totale</span>
-            <strong>{calculations.totalSurface.toFixed(2)} m²</strong>
-          </div>
-
-          <div className="surmesure-summary-total">
-            <span>Total estimatif</span>
-            <strong>
-              {calculations.totalPrice.toLocaleString("fr-FR", {
-                maximumFractionDigits: 0,
-              })}{" "}
-              DH
-            </strong>
-          </div>
-
-          <button
-            type="button"
-            className="surmesure-request-button"
-            onClick={confirmDevis}
-          >
-            Confirmer le devis
-          </button>
-        </aside>
-      </div>
-    </section>
-  );
+  }
+  return <section className="sm-card sm-calculator">
+    <h2>Configurez vos mesures</h2>
+    {pieces.map((p,i) => <PieceCard key={p.id} piece={p} result={c.detailedPieces[i]} index={i} update={patch => updatePiece(p.id,patch)} remove={pieces.length > 1 ? () => setPieces(prev => prev.filter(x => x.id !== p.id)) : null}/>)}
+    <button className="sm-add" type="button" disabled={pieces.length >= MAX_PIECES} onClick={() => setPieces(prev => prev.length < MAX_PIECES ? [...prev,newPiece(nextId.current++)] : prev)}>+ Ajouter une autre pièce</button>
+    <label className="sm-install"><input type="checkbox" checked={installation} onChange={e => setInstallation(e.target.checked)} /><div><strong>Installation / pose</strong><small>800 DH / m² · Facultatif</small></div></label>
+    <div className="sm-summary" aria-live="polite">
+      <h2>Récapitulatif</h2>
+      <div><span>Matière</span><strong>{marble.name}</strong></div>
+      <div><span>Surface totale</span><strong>{format(c.totalSurface)} m²</strong></div>
+      <div><span>Pièces</span><strong>{c.totalQuantity}</strong></div>
+      <div><span>Matière · 989 DH/m²</span><strong>{money(c.materialTotal)}</strong></div>
+      {pieces.some(p => p.finishEnabled) && <div><span>Finition · {format(c.finishingLength)} ml</span><strong>{money(c.finishingTotal)}</strong></div>}
+      {installation && <div><span>Pose · {format(c.totalSurface)} m²</span><strong>{money(c.installationTotal)}</strong></div>}
+      {pieces.some(p => p.cutoutsEnabled) && <div><span>Découpes ({c.cutoutCount})</span><strong>Sur devis</strong></div>}
+      <div className="sm-total"><span>Total estimatif</span><strong>{money(c.totalPrice)}</strong></div>
+      <small className="sm-note">Hors livraison et éventuels frais de découpes à confirmer.</small>
+    </div>
+    {!c.valid && <p className="sm-note">Renseignez toutes les mesures et les options activées pour confirmer.</p>}
+    {error && <p className="sm-error" role="alert">{error}</p>}
+    <button className="sm-confirm" type="button" disabled={!c.valid} onClick={confirm}>Confirmer le devis →</button>
+  </section>;
 }

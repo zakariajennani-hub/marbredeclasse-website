@@ -50,7 +50,11 @@ export default function QuoteRequestPage() {
   const [marketingConsent, setMarketingConsent] = useState(false);
 
   useEffect(() => {
-    setOrder(readQuoteOrder());
+    const saved = readQuoteOrder();
+    if (saved?.orderType === "sur_mesure" && saved.pricingVersion !== 2) {
+      setFormError("Le tarif sur mesure a changé. Veuillez recommencer votre configuration.");
+      setOrder(null);
+    } else setOrder(saved);
   }, []);
 
   const updateClient = (field, value) =>
@@ -193,11 +197,12 @@ export default function QuoteRequestPage() {
           <div className="quote-empty">
             <h3>Aucune configuration trouvée</h3>
             <p>Retournez vers un produit pour préparer une demande de devis.</p>
-            <Link to="/products">Voir les produits</Link>
+            <Link to="/products">Voir les produits</Link> · <Link to="/sur-mesure">Configurer une pièce sur mesure</Link>
+            {formError && <p className="quote-form-error" role="alert">{formError}</p>}
           </div>
         ) : (
           <>
-            <section className="quote-order-summary" aria-label="Résumé du devis">
+            {order.orderType !== "sur_mesure" && <section className="quote-order-summary" aria-label="Résumé du devis">
               <span>VOTRE CONFIGURATION</span>
               <h3>{order.productName}</h3>
               <div className="quote-summary-grid">
@@ -205,7 +210,8 @@ export default function QuoteRequestPage() {
                 <div><small>Type</small><strong>{order.mode || order.orderType}</strong></div>
                 <div className="quote-summary-total"><small>Prix estimatif</small><strong>{Math.round(Number(order.total || 0)).toLocaleString("fr-FR")} DH</strong></div>
               </div>
-            </section>
+            </section>}
+            {order.orderType === "sur_mesure" && order.cutoutCount > 0 && <p>Les découpes techniques feront l’objet d’un tarif à confirmer.</p>}
 
             <div className="quote-form-grid">
               <label>Nom complet
