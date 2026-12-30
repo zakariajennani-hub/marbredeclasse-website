@@ -1,7 +1,8 @@
 import { useMemo, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
-import { trackAddToCart, trackCustomEvent, trackInitiateCheckout } from "../../utils/analytics";
+import { trackCustomEvent } from "../../utils/analytics";
 import { MATERIAL_PRICE, INSTALLATION_PRICE, FINISHES, EDGES, CUTOUTS, MAX_PIECES, newPiece, calculateQuote, buildSurMesureOrder, fitCutout, rulerTicks, centimeterTicks, money } from "../../../lib/surMesure.js";
+
+import SurMesureOrderForm from "./SurMesureOrderForm";
 
 const cutName = type => CUTOUTS.find(c => c.id === type)?.name || type;
 const format = n => Number(n || 0).toLocaleString("fr-FR", { maximumFractionDigits: 3 });
@@ -164,34 +165,17 @@ function PieceCard({ piece, index, update, remove }) {
 }
 
 export default function SurMesureCalculator({ marble }) {
-  const navigate = useNavigate();
   const nextId = useRef(2);
   const began = useRef(false);
   const [pieces, setPieces] = useState([newPiece(1)]);
   const [installation, setInstallation] = useState(false);
-  const [error, setError] = useState("");
   const c = useMemo(() => calculateQuote(pieces, installation), [pieces, installation]);
   function updatePiece(id, patch) {
-    setError("");
     if (!began.current && (patch.length || patch.width)) {
       began.current = true;
       trackCustomEvent("begin_sur_mesure_quote", { marble_name:marble.name, product_id:marble.id, source:"sur_mesure", currency:"MAD", value:MATERIAL_PRICE });
     }
     setPieces(prev => prev.map(p => p.id === id ? {...p,...patch} : p));
-  }
-  function confirm() {
-    const order = buildSurMesureOrder(marble.id, pieces, installation);
-    if (!order) { setError("Vérifiez les dimensions, quantités, chants et positions de chaque pièce."); return; }
-    try {
-      localStorage.setItem("marbre_devis_order", JSON.stringify(order));
-      localStorage.removeItem("vasqueOrder");
-    } catch {
-      setError("Impossible de préparer le devis. Vérifiez les paramètres de stockage de votre navigateur.");
-      return;
-    }
-    trackAddToCart({value:order.totalPrice,productName:marble.name,productId:marble.id,quantity:order.totalQuantity,category:"sur_mesure"});
-    trackInitiateCheckout({value:order.totalPrice,itemsCount:order.totalQuantity,source:"sur_mesure"});
-    navigate("/devis");
   }
   return <section className="sm-card sm-calculator">
     <h2>Configurez vos mesures</h2>
@@ -220,7 +204,6 @@ export default function SurMesureCalculator({ marble }) {
       <small className="sm-note">{installation ? "Transport inclus avec la pose clé en main." : "Hors livraison."}</small>
     </div>
     {!c.valid && <p className="sm-note">Renseignez toutes les mesures et les options activées pour confirmer.</p>}
-    {error && <p className="sm-error" role="alert">{error}</p>}
-    <button className="sm-confirm" type="button" disabled={!c.valid} onClick={confirm}>Confirmer le devis →</button>
+    <SurMesureOrderForm getOrder={() => buildSurMesureOrder(marble.id, pieces, installation)} />
   </section>;
 }

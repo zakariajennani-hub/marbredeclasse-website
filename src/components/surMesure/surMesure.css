@@ -203,3 +203,24 @@
 .sm-cut-photo{display:block;flex:none;width:100%;aspect-ratio:2/3;border-radius:6px;background-color:#e3e2da;background-image:url("/images/marbles/sur-mesure/cutout-types.webp");background-size:300% 100%;background-repeat:no-repeat}
 .sm-cut-types strong{font-size:12px;line-height:1.25;overflow-wrap:anywhere}
 @media(max-width:500px){.sm-cut-types{gap:6px}.sm-cut-types button{padding:3px 3px 7px}.sm-cut-types strong{font-size:10px}}
+
+/* Direct quote confirmation beneath the live estimate. */
+.sm-order-form{border-top:1px solid var(--line);margin-top:22px;padding-top:20px;display:grid;gap:15px}
+.sm-order-form h2{margin:0 0 2px}
+.sm-order-field{display:grid;gap:7px;font-size:14px;font-weight:600;min-width:0}
+.sm-order-field input,.sm-order-field textarea{width:100%;min-width:0;min-height:52px;padding:12px 15px;border:1px solid #cecec3;border-radius:9px;background:#fffdf8;color:var(--ink);font:inherit;font-weight:400}
+.sm-order-field input[aria-invalid=true]{border-color:#a13b30}
+.sm-order-field textarea{resize:vertical}
+.sm-order-optional{font-size:13px;color:var(--olive)}
+.sm-order-optional summary{cursor:pointer;font-weight:600}
+.sm-order-optional .sm-order-field{margin-top:12px}
+.sm-order-consent{display:flex;align-items:flex-start;gap:10px;font-size:13px;line-height:1.5}
+.sm-order-consent input{width:18px;height:18px;flex:none;margin:2px 0 0;accent-color:var(--olive)}
+.sm-order-consent a{text-decoration:underline;color:var(--olive)}
+.sm-order-form .sm-error{margin:0;font-weight:400}
+.sm-order-submit{display:flex;justify-content:space-between;align-items:center;margin:0;min-height:56px;text-align:left;padding-inline:20px}
+.sm-order-submit span:last-child{font-size:23px;line-height:1}
+.sm-order-success{background:#f2f5ec;padding:20px;border:1px solid #cbd3bf;border-radius:12px}
+.sm-order-success p{margin:0}
+.sm-contact-wa{display:block;text-align:center;background:var(--olive);color:white!important;border-radius:9px;padding:12px;font-weight:600}
+.sm-order-success .sm-add{margin:0}

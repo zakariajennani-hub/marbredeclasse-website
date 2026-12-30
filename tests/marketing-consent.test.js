@@ -66,3 +66,21 @@ test("quote form consent and server marketing consent are independent", async()=
   assert.match(api,/event_id: eventId/);
   assert.doesNotMatch(index,/googletagmanager\.com|connect\.facebook\.net/);
 });
+
+test("inline sur mesure confirmation submits to the existing CRM API and shares the Lead event ID", async () => {
+  const form = await readFile(new URL("../src/components/surMesure/SurMesureOrderForm.jsx", import.meta.url),"utf8");
+  const calculator = await readFile(new URL("../src/components/surMesure/SurMesureCalculator.jsx", import.meta.url),"utf8");
+  const api = await readFile(new URL("../api/save-quote.js", import.meta.url),"utf8");
+  assert.match(calculator, /<SurMesureOrderForm getOrder=\{\(\) => buildSurMesureOrder\(marble.id, pieces, installation\)\}/);
+  assert.doesNotMatch(calculator, /navigate\("\/devis"\)/);
+  assert.match(form, /fetch\("\/api\/save-quote"/);
+  assert.match(form, /order_data:order, total_price:total/);
+  assert.match(form, /contact_consent:contactConsent, marketing_consent:advertisingAllowed/);
+  assert.match(form, /meta_lead_event_id:eventId/);
+  assert.match(form, /if \(advertisingAllowed\) trackLead\(\{[^}]*eventId/);
+  assert.ok(form.indexOf("setReceipt(saved)") > form.indexOf("!response.ok"));
+  assert.ok(form.indexOf("trackLead({") > form.indexOf("!response.ok"));
+  assert.match(form, /if \(!contactConsent\) issues.contact/);
+  assert.doesNotMatch(form, /if \(!marketingConsent\).*issues/);
+  assert.match(api, /if \(body.contact_consent !== true\)/);
+});
