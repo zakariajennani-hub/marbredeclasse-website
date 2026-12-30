@@ -37,7 +37,7 @@ function FinishDiagram({ piece, update }) {
 function PieceDiagram({ piece, update, pending, setPending, selected, setSelected }) {
   const l = Number(String(piece.length).replace(",", ".")), w = Number(String(piece.width).replace(",", "."));
   const ready = l > 0 && w > 0 && l <= 10000 && w <= 10000;
-  const [detailed, setDetailed] = useState(true);
+  const [detailed, setDetailed] = useState(false);
   const gesture = useRef(null);
   const slab = useRef(null);
   const viewport = useRef(null);
