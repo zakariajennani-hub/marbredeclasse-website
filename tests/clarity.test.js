@@ -48,6 +48,10 @@ test("Clarity is wired into both public entry points and the independent setting
   assert.match(offer,/initClarity\(\)/);
   assert.match(settings,/Clarity uniquement/);
   assert.match(settings,/decide\("declined",true\)/);
-  assert.match(settings,/value==="declined"\?false:clarity/);
+  assert.match(settings,/decide\("accepted",true\)/);
+  assert.match(settings,/decide\("declined",false\)/);
+  assert.match(settings,/Tout accepter/);
+  assert.match(settings,/Tout refuser/);
+  assert.doesNotMatch(settings,/window\.location\.(assign|replace|href)\s*[(=]/);
   assert.match(form,/data-clarity-mask="true"/);
 });
