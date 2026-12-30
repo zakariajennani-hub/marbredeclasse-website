@@ -145,8 +145,20 @@ export default async function handler(req, res) {
       return res.status(400).json({ success: false, error: "Incohérence du produit ou du prix." });
     }
 
+    // Contact permission is independent; never derive marketing consent from it.
+    if (!isOffer && typeof body.contact_consent === "boolean") {
+      order = {...order, contactConsent: body.contact_consent};
+    }
     const consent = body.marketing_consent === true;
     const eventId = clean(body.meta_lead_event_id, 150) || crypto.randomUUID();
+    let landingPage = clean(body.landing_page, 1500);
+    if (!consent) {
+      try {
+        const url = new URL(landingPage, "https://www.marbredeclasse.com");
+        landingPage = url.origin === "https://www.marbredeclasse.com" || url.origin === "https://marbredeclasse.com"
+          ? url.origin + url.pathname : "";
+      } catch { landingPage = ""; }
+    }
     const metaData = {
       fbp: consent ? clean(body.fbp, 250) || null : null,
       fbc: consent ? buildFbc({ fbc: clean(body.fbc, 350), fbclid: clean(body.fbclid, 350) }) : null,
@@ -186,14 +198,14 @@ export default async function handler(req, res) {
         gbraid: consent ? clean(body.gbraid, 300) : null,
         wbraid: consent ? clean(body.wbraid, 300) : null,
         fbclid: consent ? clean(body.fbclid, 350) : null,
-        utm_source: clean(body.utm_source, 150),
-        utm_medium: clean(body.utm_medium, 150),
-        utm_campaign: clean(body.utm_campaign, 250),
-        utm_term: clean(body.utm_term, 250),
-        utm_content: clean(body.utm_content, 250),
-        landing_page: clean(body.landing_page, 1500),
-        referrer: clean(body.referrer, 1500),
-        device_type: clean(body.device_type, 40),
+        utm_source: consent ? clean(body.utm_source, 150) : null,
+        utm_medium: consent ? clean(body.utm_medium, 150) : null,
+        utm_campaign: consent ? clean(body.utm_campaign, 250) : null,
+        utm_term: consent ? clean(body.utm_term, 250) : null,
+        utm_content: consent ? clean(body.utm_content, 250) : null,
+        landing_page: landingPage,
+        referrer: consent ? clean(body.referrer, 1500) : null,
+        device_type: consent ? clean(body.device_type, 40) : null,
         browser: consent ? clean(body.browser, 1200) : null,
         ...metaData,
         status: "new",
@@ -238,3 +250,4 @@ export default async function handler(req, res) {
     return res.status(500).json({ success: false, error: "Erreur serveur." });
   }
 }
+

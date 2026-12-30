@@ -13,7 +13,8 @@ const createEventId = () =>
     ? crypto.randomUUID()
     : `lead-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
-const getTracking = () => {
+const getTracking = (allowed) => {
+  if (!allowed) return { landing_page: window.location.origin + window.location.pathname };
   const params = new URLSearchParams(window.location.search);
   const read = (key) => params.get(key) || localStorage.getItem(key) || "";
   const cookie = (key) =>
@@ -47,6 +48,7 @@ export default function QuoteRequestPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [formError, setFormError] = useState("");
   const [waFallback, setWaFallback] = useState("");
+  const [contactConsent, setContactConsent] = useState(false);
   const [marketingConsent, setMarketingConsent] = useState(false);
 
   useEffect(() => {
@@ -76,6 +78,11 @@ export default function QuoteRequestPage() {
       return;
     }
 
+    if (!contactConsent) {
+      setFormError("Veuillez accepter que nous vous contactions au sujet de votre demande.");
+      return;
+    }
+
     const total = Number(order.total);
     if (!Number.isFinite(total) || total < 0 || !order.productName) {
       setFormError("Le devis contient des informations invalides. Veuillez recommencer.");
@@ -87,8 +94,9 @@ export default function QuoteRequestPage() {
     setIsSubmitting(true);
 
     const normalizedClient = { ...client, fullName, phone, city };
-    const tracking = getTracking();
-    const eventId = createEventId();
+    const advertisingAllowed = setMarketingTrackingConsent(marketingConsent);
+    const tracking = getTracking(advertisingAllowed);
+    const eventId = advertisingAllowed ? createEventId() : "";
 
     // Open a blank tab during the user gesture, before awaiting the API.
     // This avoids mobile popup blockers when the save operation is slow.
@@ -116,7 +124,8 @@ export default function QuoteRequestPage() {
           total_price: total,
           ...tracking,
           meta_lead_event_id: eventId,
-          marketing_consent: marketingConsent,
+          contact_consent: contactConsent,
+          marketing_consent: advertisingAllowed,
         }),
       });
 
@@ -143,8 +152,7 @@ export default function QuoteRequestPage() {
       }));
       localStorage.removeItem("vasqueOrder");
 
-      setMarketingTrackingConsent(marketingConsent);
-      if (marketingConsent) {
+      if (advertisingAllowed) {
         trackLead({
           source: order.orderType || "devis",
           value: total,
@@ -156,7 +164,7 @@ export default function QuoteRequestPage() {
         });
       }
 
-      trackWhatsAppClick({
+      if (advertisingAllowed) trackWhatsAppClick({
         source: order.orderType || "devis",
         productName: order.productName,
         value: total,
@@ -234,11 +242,21 @@ export default function QuoteRequestPage() {
             <label style={{ display: "flex", gap: 10, alignItems: "flex-start", marginTop: 20 }}>
               <input
                 type="checkbox"
+                checked={contactConsent}
+                onChange={(e) => setContactConsent(e.target.checked)}
+                required
+                style={{ marginTop: 5 }}
+              />
+              <span>J’accepte que mes données soient utilisées pour vous contacter.</span>
+            </label>
+            <label style={{ display: "flex", gap: 10, alignItems: "flex-start", marginTop: 12 }}>
+              <input
+                type="checkbox"
                 checked={marketingConsent}
                 onChange={(e) => setMarketingConsent(e.target.checked)}
                 style={{ marginTop: 5 }}
               />
-              <span>J'accepte la mesure publicitaire de ma demande via Meta (facultatif). <Link to="/politique-confidentialite">Confidentialité</Link>.</span>
+              <span>J’autorise aussi la mesure publicitaire de ma demande via Meta et Google (facultatif). <Link to="/politique-confidentialite">Confidentialité</Link>.</span>
             </label>
 
             {formError && <p className="quote-form-error" role="alert">{formError}</p>}
@@ -255,3 +273,4 @@ export default function QuoteRequestPage() {
     </main>
   );
 }
+

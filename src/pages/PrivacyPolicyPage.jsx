@@ -1,6 +1,9 @@
+import { useState } from "react";
+import { setMarketingTrackingConsent } from "../utils/analytics";
 import "./LegalPage.css";
 
 export default function PrivacyPolicyPage() {
+  const [withdrawn,setWithdrawn] = useState(false);
   return (
     <main className="legal-page">
       <section className="legal-container">
@@ -36,8 +39,11 @@ export default function PrivacyPolicyPage() {
         <h2>3. Partage des données</h2>
         <p>
           MARBRE DE CLASSE ne vend pas vos données personnelles. Vos
-          informations peuvent être partagées uniquement avec des prestataires
-          nécessaires à l’exécution du service.
+          informations peuvent être partagées avec les prestataires nécessaires à
+          l’exécution du service. Avec votre accord publicitaire distinct et facultatif,
+          certaines données (événements de conversion, valeur du devis, identifiants
+          publicitaires, données de contact destinées au rapprochement) peuvent être
+          transmises à Meta et Google afin de mesurer les campagnes.
         </p>
 
         <h2>4. Conservation des données</h2>
@@ -61,6 +67,12 @@ export default function PrivacyPolicyPage() {
           site.
         </p>
 
+        <p>Votre accord pour être contacté au sujet du devis ne vaut pas accord
+          publicitaire. Vous pouvez refuser la mesure publicitaire et envoyer
+          votre demande. Vous pouvez retirer votre accord pour ce navigateur à
+          tout moment ; pour une demande déjà enregistrée, contactez-nous.</p>
+        <button type="button" onClick={()=>{setMarketingTrackingConsent(false);setWithdrawn(true);}}>Refuser ou retirer la mesure publicitaire</button>
+        {withdrawn && <p role="status">Préférence publicitaire désactivée pour ce navigateur.</p>}
         <h2>7. Vos droits</h2>
         <p>
           Vous pouvez demander l’accès, la modification ou la suppression de vos

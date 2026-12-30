@@ -1,11 +1,22 @@
 const PIXEL_ID = "864493949510284";
 const GA4_ID = "G-J31ZKFQCJ3";
 const DEFAULT_CURRENCY = "MAD";
+const GTM_ID = "GTM-NCHP2DPV";
+const CONSENT_KEY = "marbre_marketing_consent";
+const ATTRIBUTION_KEYS = ["gclid","gbraid","wbraid","fbclid","utm_source","utm_medium","utm_campaign","utm_term","utm_content","landing_page","referrer"];
+const pendingAttribution = {};
+let gaInitialized = false;
+let gtmInitialized = false;
+let googleConsentInitialized = false;
+let deniedInCurrentPage = false;
 
 const isBrowser = () => typeof window !== "undefined";
 
-const hasMarketingConsent = () =>
-  isBrowser() && localStorage.getItem("marbre_marketing_consent") === "accepted";
+export const hasMarketingConsent = () => {
+  if (!isBrowser() || deniedInCurrentPage) return false;
+  try { return localStorage.getItem(CONSENT_KEY) === "accepted"; }
+  catch { return false; }
+};
 
 const hasFbq = () => hasMarketingConsent() && typeof window.fbq === "function";
 
@@ -24,31 +35,46 @@ const ensureDataLayer = () => {
 
 export const captureAdClickIds = () => {
   if (!isBrowser()) return;
-
   const params = new URLSearchParams(window.location.search);
-
-  [
-    "gclid",
-    "gbraid",
-    "wbraid",
-    "fbclid",
-    "utm_source",
-    "utm_medium",
-    "utm_campaign",
-    "utm_term",
-    "utm_content",
-  ].forEach((key) => {
+  // Before consent, keep campaign context only in this page's memory.
+  for (const key of ATTRIBUTION_KEYS.slice(0,9)) {
     const value = params.get(key);
-    if (value) localStorage.setItem(key, value);
-  });
-
-  if (!localStorage.getItem("landing_page")) {
-    localStorage.setItem("landing_page", window.location.href);
+    if (value) pendingAttribution[key] = value;
   }
-
-  if (document.referrer && !localStorage.getItem("referrer")) {
-    localStorage.setItem("referrer", document.referrer);
+  if (!pendingAttribution.landing_page) pendingAttribution.landing_page = window.location.href;
+  if (document.referrer && !pendingAttribution.referrer) pendingAttribution.referrer = document.referrer;
+  if (hasMarketingConsent()) {
+    try {
+      for (const [key,value] of Object.entries(pendingAttribution)) {
+        if (key === "landing_page" || key === "referrer") {
+          if (!localStorage.getItem(key)) localStorage.setItem(key,value);
+        } else localStorage.setItem(key,value);
+      }
+    } catch { /* Attribution cannot block the quote. */ }
   }
+};
+
+const googleConsent = (allowed) => {
+  if (!isBrowser()) return;
+  ensureDataLayer();
+  if (typeof window.gtag !== "function") window.gtag = function () { window.dataLayer.push(arguments); };
+  const state = value => ({ad_storage:value,analytics_storage:value,ad_user_data:value,ad_personalization:value});
+  if (!googleConsentInitialized) {
+    window.gtag("consent","default",state("denied"));
+    googleConsentInitialized = true;
+  }
+  window.gtag("consent","update",state(allowed ? "granted" : "denied"));
+};
+
+const initGTM = () => {
+  if (!hasMarketingConsent() || gtmInitialized || /^\/offers\/14\/?$/.test(window.location.pathname)) return;
+  ensureDataLayer();
+  gtmInitialized = true;
+  window.dataLayer.push({"gtm.start":new Date().getTime(),event:"gtm.js"});
+  const script = document.createElement("script");
+  script.async = true;
+  script.src = "https://www.googletagmanager.com/gtm.js?id=" + GTM_ID;
+  document.head.appendChild(script);
 };
 
 const normalizePhoneForGoogleAds = (phone = "") => {
@@ -72,30 +98,19 @@ const splitFullName = (fullName = "") => {
 };
 
 const initGA4Direct = () => {
-  if (!isBrowser()) return;
-
-  ensureDataLayer();
-
-  if (!window.gtag) {
-    const gaScript = document.createElement("script");
-    gaScript.async = true;
-    gaScript.src = `https://www.googletagmanager.com/gtag/js?id=${GA4_ID}`;
-    document.head.appendChild(gaScript);
-
-    window.gtag = function () {
-      window.dataLayer.push(arguments);
-    };
-
-    window.gtag("js", new Date());
-
-    window.gtag("config", GA4_ID, {
-      send_page_view: false,
-    });
-  }
+  if (!hasMarketingConsent() || gaInitialized) return;
+  googleConsent(true);
+  gaInitialized = true;
+  const gaScript = document.createElement("script");
+  gaScript.async = true;
+  gaScript.src = `https://www.googletagmanager.com/gtag/js?id=${GA4_ID}`;
+  document.head.appendChild(gaScript);
+  window.gtag("js", new Date());
+  window.gtag("config", GA4_ID, { send_page_view:false });
 };
 
 const pushDataLayer = (eventName, data = {}) => {
-  if (!isBrowser()) return;
+  if (!hasMarketingConsent()) return;
 
   ensureDataLayer();
 
@@ -133,6 +148,7 @@ const trackAll = ({
   metaData = {},
   metaEventId = "",
 }) => {
+  if (!hasMarketingConsent()) return;
   if (dataLayerEvent) {
     pushDataLayer(dataLayerEvent, dataLayerData);
   }
@@ -155,7 +171,7 @@ export const setGoogleEnhancedUserData = ({
   city = "",
   country = "MA",
 } = {}) => {
-  if (!isBrowser()) return;
+  if (!hasMarketingConsent()) return;
 
   ensureDataLayer();
 
@@ -192,6 +208,9 @@ export const initAnalytics = () => {
 
   ensureDataLayer();
   captureAdClickIds();
+  if (!hasMarketingConsent()) return;
+  googleConsent(true);
+  initGTM();
   initGA4Direct();
 
   if (hasMarketingConsent() && !window.fbq) {
@@ -230,9 +249,28 @@ export const initAnalytics = () => {
 };
 
 export const setMarketingTrackingConsent = (allowed) => {
-  if (!isBrowser()) return;
-  localStorage.setItem("marbre_marketing_consent", allowed ? "accepted" : "declined");
-  if (allowed) initAnalytics();
+  if (!isBrowser()) return false;
+  deniedInCurrentPage = allowed !== true;
+  try { localStorage.setItem(CONSENT_KEY, allowed === true ? "accepted" : "declined"); }
+  catch { if (allowed === true) { deniedInCurrentPage = true; return false; } }
+  if (allowed === true) {
+    initAnalytics();
+    window.fbq?.("consent","grant");
+  } else {
+    // Revoke consent for scripts already loaded during an earlier accepted visit.
+    window.fbq?.("consent","revoke");
+    googleConsent(false);
+    for (const key of ATTRIBUTION_KEYS) {
+      try { localStorage.removeItem(key); } catch { /* optional storage */ }
+      delete pendingAttribution[key];
+    }
+    for (const key of ["_fbp","_fbc"]) {
+      document.cookie = key+"=; Max-Age=0; path=/";
+      if (window.location.hostname.endsWith("marbredeclasse.com"))
+        document.cookie = key+"=; Max-Age=0; path=/; domain=.marbredeclasse.com";
+    }
+  }
+  return hasMarketingConsent();
 };
 
 export const trackPageView = () => {
