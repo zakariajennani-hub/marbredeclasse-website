@@ -7,6 +7,7 @@ const cutName = type => CUTOUTS.find(c => c.id === type)?.name || type;
 const format = n => Number(n || 0).toLocaleString("fr-FR", { maximumFractionDigits: 3 });
 const bound = (value) => Math.max(0, Math.min(100, Number(value) || 0));
 
+const cutoutPhotoPositions = { sink: "0%", hob: "50%", faucet: "100%" };
 const finishPhotoPositions = { "45": "0%", rounded: "50%", normal: "100%" };
 function FinishProfile({ type }) {
   return <span className="sm-profile-photo" role="img" aria-label={FINISHES.find(f=>f.id===type)?.name} style={{backgroundPosition:finishPhotoPositions[type]+" center"}} />;
@@ -138,7 +139,11 @@ function PieceCard({ piece, index, update, remove }) {
       <label className="sm-switch"><input type="checkbox" checked={piece.cutoutsEnabled} onChange={e => { update({cutoutsEnabled:e.target.checked}); setPending(null); }} /><span>Découpes techniques</span><small>Facultatif</small></label>
       {piece.cutoutsEnabled && <div className="sm-option-body">
         <p>Choisissez une découpe et placez-la. Cliquez sur l’ouverture pour la déplacer ou modifier ses dimensions avec la poignée ↘ ou les boutons − / +.</p>
-        <div className="sm-cut-types">{CUTOUTS.map(c => <button type="button" key={c.id} onClick={() => {setPending(c.id);setSelected(null)}} aria-pressed={pending === c.id} disabled={piece.cutouts.length >= 12}>+ {c.name}</button>)}</div>
+        <div className="sm-cut-types">{CUTOUTS.map(c => <button type="button" key={c.id} onClick={() => {setPending(c.id);setSelected(null)}} aria-pressed={pending === c.id} disabled={piece.cutouts.length >= 12}>
+          <span className="sm-cut-photo" aria-hidden="true" style={{backgroundPosition:cutoutPhotoPositions[c.id]+" center"}} />
+          <strong>+ {c.name}</strong>
+        </button>)}</div>
+        <small className="sm-note">Visuels illustratifs des découpes ; appareils non inclus.</small>
       </div>}
       {piece.cutoutsEnabled && <PieceDiagram piece={piece} update={update} pending={pending} setPending={setPending} selected={selected} setSelected={setSelected} />}
       {piece.cutoutsEnabled && piece.cutouts.map((c,i) => <div key={i} className={"sm-cut-row"+(selected===i?" active":"")}>

@@ -196,3 +196,10 @@
 .sm-finish-side:focus-visible{outline-offset:0}
 .sm-finish-profile-title{margin-top:10px!important;font-weight:600}
 @media(max-width:500px){.sm-finish-plan{padding:30px 42px}.sm-finish-side span{padding:5px 6px;font-size:10px}.sm-finish-plate{min-height:86px}}
+
+/* Photographic choices for technical cutouts. */
+.sm-cut-types{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.sm-cut-types button{min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:5px;padding:4px 4px 9px;text-align:center;overflow:hidden}
+.sm-cut-photo{display:block;flex:none;width:100%;aspect-ratio:2/3;border-radius:6px;background-color:#e3e2da;background-image:url("/images/marbles/sur-mesure/cutout-types.webp");background-size:300% 100%;background-repeat:no-repeat}
+.sm-cut-types strong{font-size:12px;line-height:1.25;overflow-wrap:anywhere}
+@media(max-width:500px){.sm-cut-types{gap:6px}.sm-cut-types button{padding:3px 3px 7px}.sm-cut-types strong{font-size:10px}}
