@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { setMarketingTrackingConsent, trackLead, trackWhatsAppClick } from "../utils/analytics";
+import { hasMarketingConsent, setMarketingTrackingConsent, trackLead, trackWhatsAppClick } from "../utils/analytics";
 import { readQuoteOrder } from "../utils/normalizeQuoteOrder";
 import buildWhatsAppMessage from "../utils/buildWhatsAppMessage";
 import "./QuoteRequestPage.css";
@@ -49,7 +49,7 @@ export default function QuoteRequestPage() {
   const [formError, setFormError] = useState("");
   const [waFallback, setWaFallback] = useState("");
   const [contactConsent, setContactConsent] = useState(false);
-  const [marketingConsent, setMarketingConsent] = useState(false);
+  const [marketingConsent, setMarketingConsent] = useState(() => hasMarketingConsent());
 
   useEffect(() => {
     const saved = readQuoteOrder();
@@ -253,7 +253,7 @@ export default function QuoteRequestPage() {
               <input
                 type="checkbox"
                 checked={marketingConsent}
-                onChange={(e) => setMarketingConsent(e.target.checked)}
+                onChange={(e) => { setMarketingConsent(e.target.checked); if (!e.target.checked) setMarketingTrackingConsent(false); }}
                 style={{ marginTop: 5 }}
               />
               <span>J’autorise aussi la mesure publicitaire de ma demande via Meta et Google (facultatif). <Link to="/politique-confidentialite">Confidentialité</Link>.</span>

@@ -1,6 +1,6 @@
 import {useEffect, useRef, useState} from "react";
 import {normalizeMA, photos, price, regions} from "../../lib/offer14.js";
-import {begin, consentGiven, setConsent, startMeasurement, trackingFields, savedLead} from "../utils/offer14Tracking.js";
+import {begin, consentGiven, consentChoice, setConsent, startMeasurement, trackingFields, savedLead} from "../utils/offer14Tracking.js";
 import copy from "./offer14.json";
 import offerStyles from "./Offer14.css?inline";
 
@@ -19,8 +19,7 @@ function queueConsent(command, state) {
 if (!preview) queueConsent("default","denied");
 
 function initialChoice() {
-  try { return !["accepted","declined"].includes(localStorage.getItem("marbre_marketing_consent")); }
-  catch { return true; }
+  return consentChoice() === null;
 }
 
 const choiceStyles = `
@@ -197,3 +196,4 @@ export default function Offer14() {
     <div className="o-end">MARBRE DE CLASSE</div>
   </div>;
 }
+

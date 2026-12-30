@@ -3,6 +3,8 @@ const GA4_ID = "G-J31ZKFQCJ3";
 const DEFAULT_CURRENCY = "MAD";
 const GTM_ID = "GTM-NCHP2DPV";
 const CONSENT_KEY = "marbre_marketing_consent";
+const CONSENT_VERSION_KEY = "marbre_marketing_consent_version";
+const CONSENT_VERSION = "meta-google-v2";
 const ATTRIBUTION_KEYS = ["gclid","gbraid","wbraid","fbclid","utm_source","utm_medium","utm_campaign","utm_term","utm_content","landing_page","referrer"];
 const pendingAttribution = {};
 let gaInitialized = false;
@@ -12,11 +14,18 @@ let deniedInCurrentPage = false;
 
 const isBrowser = () => typeof window !== "undefined";
 
-export const hasMarketingConsent = () => {
-  if (!isBrowser() || deniedInCurrentPage) return false;
-  try { return localStorage.getItem(CONSENT_KEY) === "accepted"; }
-  catch { return false; }
+export const getMarketingConsentDecision = () => {
+  if (!isBrowser()) return null;
+  if (deniedInCurrentPage) return "declined";
+  try {
+    const choice = localStorage.getItem(CONSENT_KEY);
+    // An older refusal stays a refusal; older Meta-only acceptance is not a new Google opt-in.
+    if (choice === "declined") return "declined";
+    if (choice === "accepted" && localStorage.getItem(CONSENT_VERSION_KEY) === CONSENT_VERSION) return "accepted";
+    return null;
+  } catch { return null; }
 };
+export const hasMarketingConsent = () => getMarketingConsentDecision() === "accepted";
 
 const hasFbq = () => hasMarketingConsent() && typeof window.fbq === "function";
 
@@ -248,14 +257,19 @@ export const initAnalytics = () => {
 
 };
 
-export const setMarketingTrackingConsent = (allowed) => {
+export const setMarketingTrackingConsent = (allowed, {initialize=true}={}) => {
   if (!isBrowser()) return false;
   deniedInCurrentPage = allowed !== true;
-  try { localStorage.setItem(CONSENT_KEY, allowed === true ? "accepted" : "declined"); }
+  try {
+    localStorage.setItem(CONSENT_KEY, allowed === true ? "accepted" : "declined");
+    localStorage.setItem(CONSENT_VERSION_KEY, CONSENT_VERSION);
+  }
   catch { if (allowed === true) { deniedInCurrentPage = true; return false; } }
   if (allowed === true) {
-    initAnalytics();
-    window.fbq?.("consent","grant");
+    if (initialize) {
+      initAnalytics();
+      window.fbq?.("consent","grant");
+    }
   } else {
     // Revoke consent for scripts already loaded during an earlier accepted visit.
     window.fbq?.("consent","revoke");

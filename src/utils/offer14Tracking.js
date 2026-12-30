@@ -1,11 +1,8 @@
 import { attribution, id, name, price } from "../../lib/offer14.js";
-import { setMarketingTrackingConsent } from "./analytics.js";
+import { getMarketingConsentDecision, hasMarketingConsent, setMarketingTrackingConsent } from "./analytics.js";
 
-const key = "marbre_marketing_consent";
-export function consentGiven() {
-  try { return localStorage.getItem(key) === "accepted"; }
-  catch { return false; }
-}
+export const consentGiven = hasMarketingConsent;
+export const consentChoice = getMarketingConsentDecision;
 let ready = false;
 let started = false;
 let installed = false;
@@ -46,15 +43,10 @@ export function startMeasurement() {
 }
 
 export function setConsent(allowed) {
-  try { localStorage.setItem(key,allowed ? "accepted":"declined"); }
-  catch { return false; }
-  if (allowed) startMeasurement();
-  else if (ready) {
-    window.fbq?.("consent","revoke");
-    window.gtag?.("consent","update",{ad_storage:"denied",analytics_storage:"denied",ad_user_data:"denied",ad_personalization:"denied"});
-    ready=false;
-  }
-  return allowed && consentGiven();
+  const accepted = setMarketingTrackingConsent(allowed, {initialize:false});
+  if (accepted) startMeasurement();
+  else ready=false;
+  return accepted;
 }
 
 export function begin() {
@@ -81,3 +73,4 @@ export function savedLead(quoteId,requestId) {
   reported.add(transaction);
   emit("generate_lead","Lead",transaction,"offer14-"+requestId);
 }
+

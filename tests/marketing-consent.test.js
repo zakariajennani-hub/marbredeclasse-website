@@ -4,7 +4,7 @@ import {readFile} from "node:fs/promises";
 
 // A simulated browser checks the real analytics functions without contacting Google/Meta.
 test("marketing opt-in controls scripts, attribution, enhanced conversions and event IDs", async () => {
-  const storage=new Map();
+  const storage=new Map([["marbre_marketing_consent","accepted"]]); // old Meta-only consent must not activate new tracking
   const scripts=[];
   const fbCalls=[];
   const parentNode={insertBefore:s=>scripts.push(s.src)};
@@ -15,6 +15,7 @@ test("marketing opt-in controls scripts, attribution, enhanced conversions and e
   globalThis.document={referrer:"",title:"Test",cookie:"",createElement:()=>({}),head:{appendChild:s=>scripts.push(s.src)},getElementsByTagName:()=>[{parentNode}]};
   try {
     const a=await import("../src/utils/analytics.js");
+    assert.equal(a.getMarketingConsentDecision(),null);
     a.initAnalytics();
     a.trackPageView();
     a.trackLead({fullName:"Synthetic Test",phone:"0600000000",eventId:"test-no-consent"});
@@ -26,6 +27,7 @@ test("marketing opt-in controls scripts, attribution, enhanced conversions and e
     window.location.pathname="/devis";
     window.location.href="https://www.marbredeclasse.com/devis";
     assert.equal(a.setMarketingTrackingConsent(true),true);
+    assert.equal(storage.get("marbre_marketing_consent_version"),"meta-google-v2");
     assert.equal(storage.get("fbclid"),"test-meta");
     assert.equal(storage.get("gclid"),"test-google");
     assert.ok(scripts.some(x=>x.includes("gtm.js")));
