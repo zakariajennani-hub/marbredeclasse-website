@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { setMeasurementPreference, getMarketingConsentDecision } from "../utils/analytics";
+import { setClarityConsent, isClarityLoaded } from "../utils/clarity";
 import { openMeasurementPreferences } from "../components/MeasurementPreferences";
 import "./LegalPage.css";
 
@@ -68,11 +69,13 @@ export default function PrivacyPolicyPage() {
           site.
         </p>
 
+        <p>Microsoft Clarity est facultatif et activé uniquement avec votre accord distinct pour les analyses de navigation (clics, défilement et enregistrements de sessions). Les champs de saisie sont masqués, et les pages d’administration, de demande de devis séparée et de confirmation sont exclues. Les cookies publicitaires de Clarity restent désactivés. Vous pouvez modifier votre choix ci-dessous.</p>
         <p>Votre accord pour être contacté au sujet du devis ne vaut pas accord
           publicitaire. Vous pouvez refuser la mesure publicitaire et envoyer
           votre demande. Vous pouvez retirer votre accord pour ce navigateur à
           tout moment ; pour une demande déjà enregistrée, contactez-nous.</p>
         <button type="button" onClick={()=>{const before=getMarketingConsentDecision();setMeasurementPreference("declined");setWithdrawn(true);if(before==="accepted"||before==="limited")window.location.reload();}}>Refuser ou retirer la mesure publicitaire</button>
+        <button type="button" onClick={()=>{const loaded=isClarityLoaded();setClarityConsent(false);if(loaded)window.location.reload();}}>Refuser ou retirer Microsoft Clarity</button>
         <button type="button" onClick={openMeasurementPreferences}>Modifier mes préférences</button>
         {withdrawn && <p role="status">Préférence publicitaire désactivée pour ce navigateur.</p>}
         <h2>7. Vos droits</h2>

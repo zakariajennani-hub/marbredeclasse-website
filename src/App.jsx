@@ -23,6 +23,7 @@ import ChairsPage from "./pages/ChairsPage";
 import TableAMangerPage from "./pages/TableAMangerPage";
 import MeasurementPreferences from "./components/MeasurementPreferences";
 import { initAnalytics, trackPageView } from "./utils/analytics";
+import { initClarity, isClarityExcludedPath, isClarityLoaded } from "./utils/clarity";
 
 function ScrollToTop() {
   const location = useLocation();
@@ -45,6 +46,7 @@ function RouteChangeTracker() {
     if (/^\/admin(?:\/|$)/.test(location.pathname)) return;
     initAnalytics();
     trackPageView();
+    initClarity();
   }, [location.pathname, location.search]);
 
   return null;
@@ -53,6 +55,13 @@ function RouteChangeTracker() {
 function PublicPreferences() {
   const location=useLocation();
   return /^\/admin(?:\/|$)/.test(location.pathname)?null:<MeasurementPreferences/>;
+}
+
+function ClarityPrivateBoundary({children}) {
+  const location=useLocation();
+  const mustReload=isClarityExcludedPath(location.pathname)&&isClarityLoaded();
+  useEffect(()=>{if(mustReload)window.location.reload();},[mustReload]);
+  return mustReload?null:children;
 }
 
 export default function App() {
@@ -64,6 +73,7 @@ export default function App() {
       <PublicPreferences />
       <Navbar />
 
+      <ClarityPrivateBoundary>
       <Routes>
         <Route path="/" element={<HomePage />} />
 
@@ -100,6 +110,7 @@ export default function App() {
         <Route path="/chaises" element={<ChairsPage />} />
         <Route path="/chaises/:chairId" element={<ChairsPage />} />
       </Routes>
+      </ClarityPrivateBoundary>
     </BrowserRouter>
   );
 }

@@ -95,10 +95,10 @@ export default function SurMesureOrderForm({ getOrder }) {
 
   if (receipt) {
     const whatsappLink = `https://wa.me/${WA_NUMBER}?text=${encodeURIComponent(buildWhatsAppMessage(receipt))}`;
-    return <section className="sm-order-form sm-order-success" role="status">
+    return <section className="sm-order-form sm-order-success" role="status" data-clarity-mask="true">
       <h2>Votre demande a bien été enregistrée.</h2>
       <p>Référence : <strong>{receipt.quoteId}</strong>. Notre équipe vous contactera pour confirmer votre devis.</p>
-      <a className="sm-contact-wa" href={whatsappLink} target="_blank" rel="noopener noreferrer" onClick={() => trackWhatsAppClick({ source:"sur_mesure", value:receipt.totalPrice, productName:receipt.order.productName, city:receipt.client.city })}>Nous contacter sur WhatsApp</a>
+      <button type="button" className="sm-contact-wa" style={{border:0}} onClick={() => {window.open(whatsappLink,"_blank","noopener,noreferrer");trackWhatsAppClick({ source:"sur_mesure", value:receipt.totalPrice, productName:receipt.order.productName, city:receipt.client.city });}}>Nous contacter sur WhatsApp</button>
       <button type="button" className="sm-add" onClick={() => {setReceipt(null);setContactConsent(false);setErrors({});}}>Préparer un nouveau devis</button>
     </section>;
   }
@@ -108,7 +108,7 @@ export default function SurMesureOrderForm({ getOrder }) {
     {errors[name] && <span className="sm-error" id={"sm-error-"+name}>{errors[name]}</span>}
   </label>;
 
-  return <form className="sm-order-form" ref={formRef} onSubmit={submit} noValidate>
+  return <form data-clarity-mask="true" className="sm-order-form" ref={formRef} onSubmit={submit} noValidate>
     <h2>Ajouter vos informations</h2>
     {field("fullName","Nom complet","Votre nom et prénom",{autoComplete:"name",maxLength:80,required:true})}
     {field("phone","Téléphone","Votre numéro de téléphone",{type:"tel",autoComplete:"tel",maxLength:24,required:true})}

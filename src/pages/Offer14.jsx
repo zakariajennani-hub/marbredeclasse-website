@@ -3,6 +3,7 @@ import {normalizeMA, photos, price, regions} from "../../lib/offer14.js";
 import {begin, consentGiven, startMeasurement, trackingFields, savedLead} from "../utils/offer14Tracking.js";
 import MeasurementPreferences from "../components/MeasurementPreferences";
 import { initAnalytics, hasLimitedMeasurement, trackPageView } from "../utils/analytics";
+import { initClarity } from "../utils/clarity";
 import { internalAttribution } from "../utils/internalAttribution.js";
 import copy from "./offer14.json";
 import offerStyles from "./Offer14.css?inline";
@@ -33,6 +34,7 @@ export default function Offer14() {
     if (!preview && !initialized.current) {
       initialized.current=true;
       initAnalytics();
+      initClarity();
       if(consentGiven())startMeasurement();
       else if(hasLimitedMeasurement())trackPageView();
     }
@@ -115,9 +117,9 @@ export default function Offer14() {
         <div className="o-proof">{thumbs}<div>{reviewPhotos.map((src,i)=>
           <button key={src} onClick={()=>open(i)}><img src={src} alt={t.reviews[i][1]}/></button>)}</div></div>
         <section id="contact" className="o-card">
-          {receipt?<div role="status"><h2>{t.successTitle}</h2><p>{preview ? (ar?"محاكاة فقط، لم نرسل طلبًا.":"Simulation uniquement. Aucune commande envoyée.") : t.successCopy}</p>
+          {receipt?<div role="status" data-clarity-mask="true"><h2>{t.successTitle}</h2><p>{preview ? (ar?"محاكاة فقط، لم نرسل طلبًا.":"Simulation uniquement. Aucune commande envoyée.") : t.successCopy}</p>
             <strong dir="ltr">#{receipt} · {amount(price+fee)}</strong></div>:
-          <form onSubmit={submit}>
+          <form onSubmit={submit} data-clarity-mask="true">
             <h2>{t.formTitle}</h2>
             <fieldset disabled={sending}>
               <label>{t.nameLabel}<input name="client_name" required autoComplete="given-name" minLength="2" maxLength="80" onChange={begin} placeholder={t.namePlaceholder}/></label>
