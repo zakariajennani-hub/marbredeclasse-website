@@ -103,6 +103,18 @@ test("precision ruler labels each centimeter and exact fractional endpoint",asyn
 });
 test("only three current finish options; legacy requests remain readable",async()=>{
   const {getFinish}=await import("../lib/surMesure.js");
-  assert.deepEqual(FINISHES.map(f=>[f.id,f.price]),[["45",50],["rounded",40],["normal",30]]);
+  assert.deepEqual(FINISHES.map(f=>[f.id,f.price]),[["normal",30],["rounded",40],["45",50]]);
   assert.equal(getFinish("recessed").price,50);
+});
+
+
+test("new edge labels preserve IDs, quantities and prices", async()=>{
+  const {EDGES}=await import("../lib/surMesure.js");
+  assert.deepEqual(EDGES.map(e=>[e.id,e.name]),[["top","Derrière"],["right","Droite"],["bottom","En face"],["left","Gauche"]]);
+  const order=buildSurMesureOrder("white",[p({finishEnabled:true,finishType:"normal",edges:["top","bottom"]})],false);
+  assert.equal(order.finishingLength,8);
+  assert.equal(order.finishingTotal,240);
+  const msg=buildWhatsAppMessage({order,client:{},quoteId:"test"});
+  assert.match(msg,/Derrière/);
+  assert.match(msg,/En face/);
 });

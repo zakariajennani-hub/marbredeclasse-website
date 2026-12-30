@@ -12,6 +12,27 @@ function FinishProfile({ type }) {
   return <span className="sm-profile-photo" role="img" aria-label={FINISHES.find(f=>f.id===type)?.name} style={{backgroundPosition:finishPhotoPositions[type]+" center"}} />;
 }
 
+function FinishDiagram({ piece, update }) {
+  const l = Number(String(piece.length).replace(",", "."));
+  const w = Number(String(piece.width).replace(",", "."));
+  const ready = l > 0 && w > 0 && l <= 10000 && w <= 10000;
+  const ratio = ready ? Math.min(3.5, Math.max(.5, l / w)) : 2;
+  const toggle = id => update({edges:piece.edges.includes(id) ? piece.edges.filter(e=>e!==id) : [...piece.edges,id]});
+  return <div className="sm-diagram sm-finish-diagram" role="group" aria-label="Choisir les chants à finir">
+    <div className="sm-diagram-heading"><strong>Chants à finir</strong><small>Vue de dessus</small></div>
+    <div className="sm-finish-plan">
+      <div className="sm-finish-plate" style={{aspectRatio:ratio}}>
+        <div className="sm-finish-plate-fill" aria-hidden="true"/>
+        <span className="sm-finish-dimensions">{ready ? format(l)+" × "+format(w)+" cm" : "Votre pièce"}</span>
+        {EDGES.map(e=><button type="button" key={e.id} className={"sm-finish-side "+e.id} aria-pressed={piece.edges.includes(e.id)} onClick={()=>toggle(e.id)}>
+          <span>{piece.edges.includes(e.id) ? "✓ " : ""}{e.name}</span>
+        </button>)}
+      </div>
+    </div>
+    <small className="sm-note">Cliquez sur les côtés de la pièce pour sélectionner ou retirer un chant.</small>
+  </div>;
+}
+
 function PieceDiagram({ piece, update, pending, setPending, selected, setSelected }) {
   const l = Number(String(piece.length).replace(",", ".")), w = Number(String(piece.width).replace(",", "."));
   const ready = l > 0 && w > 0 && l <= 10000 && w <= 10000;
@@ -25,7 +46,6 @@ function PieceDiagram({ piece, update, pending, setPending, selected, setSelecte
   const precision = 28;
   const exactLeft = c => c.x*l/100-c.lengthCm/2;
   const exactTop = c => c.y*w/100-c.widthCm/2;
-  const toggleEdge = id => update({ edges: piece.edges.includes(id) ? piece.edges.filter(e => e !== id) : [...piece.edges, id] });
   const edit = (i, patch) => update({cutouts:piece.cutouts.map((c,j)=>j===i?fitCutout({...c,...patch},l,w):c)});
   const add = (x,y) => {
     if (!ready || !pending || piece.cutouts.length >= 12) return;
@@ -85,17 +105,15 @@ function PieceDiagram({ piece, update, pending, setPending, selected, setSelecte
             </div>;
           })}
         </div>
-        {piece.finishEnabled && !pending && !detailed && EDGES.map(e => <button type="button" key={e.id} className={"sm-edge " + e.id + (piece.edges.includes(e.id) ? " selected" : "")} onClick={() => toggleEdge(e.id)} aria-label={"Finition – " + e.name} aria-pressed={piece.edges.includes(e.id)}><span>{piece.edges.includes(e.id) ? "✓" : "+"}</span></button>)}
       </div>
     </div>
-    {active && ready && <p className="sm-note sm-cut-offset">Bord de l’ouverture : {format(exactLeft(active))} cm depuis la gauche · {format(exactTop(active))} cm depuis le haut.</p>}
+    {active && ready && <p className="sm-note sm-cut-offset">Bord de l’ouverture : {format(exactLeft(active))} cm depuis la gauche · {format(exactTop(active))} cm depuis l’arrière.</p>}
     {active && ready && <div className="sm-size-controls"><strong>{cutName(active.type)} {selected+1} · {format(active.lengthCm)} × {format(active.widthCm)} cm</strong><div><button type="button" aria-label="Réduire la découpe" onClick={()=>scale(0.9)}>−</button><button type="button" aria-label="Agrandir la découpe" onClick={()=>scale(1.1)}>+</button></div></div>}
-    {piece.finishEnabled && <div className="sm-edge-buttons">{EDGES.map(e => <button key={e.id} type="button" onClick={() => toggleEdge(e.id)} aria-pressed={piece.edges.includes(e.id)}>{piece.edges.includes(e.id) ? "✓ " : ""}{e.name}</button>)}</div>}
     {pending && piece.cutoutsEnabled && <p className="sm-placement">Cliquez sur la pièce pour placer : <strong>{cutName(pending)}</strong>. <button type="button" disabled={!ready} onClick={()=>add(50,50)}>Placer au centre</button><button type="button" onClick={() => setPending(null)}>Annuler</button></p>}
   </div>;
 }
 
-function PieceCard({ piece, result, index, update, remove }) {
+function PieceCard({ piece, index, update, remove }) {
   const [pending, setPending] = useState(null);
   const [selected, setSelected] = useState(null);
   const l=Number(String(piece.length).replace(",", ".")), w=Number(String(piece.width).replace(",", "."));
@@ -110,21 +128,19 @@ function PieceCard({ piece, result, index, update, remove }) {
     <div className="sm-options">
       <label className="sm-switch"><input type="checkbox" checked={piece.finishEnabled} onChange={e => update({finishEnabled:e.target.checked})} /><span>Finition des chants</span><small>Facultatif</small></label>
       {piece.finishEnabled && <div className="sm-option-body">
-        <p>Sélectionnez les chants et choisissez leur profil.</p>
+        <FinishDiagram piece={piece} update={update}/>
+        <p className="sm-finish-profile-title">Choisissez le type de finition.</p>
         <div className="sm-finishes">{FINISHES.map(f => <button type="button" key={f.id} aria-pressed={piece.finishType === f.id} onClick={() => update({finishType:f.id})}>
-          <FinishProfile type={f.id}/><strong>{f.name}</strong>{f.id==="normal" && <small>Épaisseur 2 cm</small>}<small>{f.price} DH/ml</small>
+          <FinishProfile type={f.id}/><strong>{f.name}</strong>{f.id==="normal" && <small>Épaisseur 2 cm</small>}
         </button>)}</div>
         <small className="sm-note">Photos illustratives des finitions, à confirmer avec l'atelier.</small>
-        {result.finishingLength > 0 && <p className="sm-inline-price">{format(result.finishingLength)} ml · {money(result.finishingTotal)}</p>}
       </div>}
       <label className="sm-switch"><input type="checkbox" checked={piece.cutoutsEnabled} onChange={e => { update({cutoutsEnabled:e.target.checked}); setPending(null); }} /><span>Découpes techniques</span><small>Facultatif</small></label>
       {piece.cutoutsEnabled && <div className="sm-option-body">
         <p>Choisissez une découpe et placez-la. Cliquez sur l’ouverture pour la déplacer ou modifier ses dimensions avec la poignée ↘ ou les boutons − / +.</p>
-        <div className="sm-cut-types">{CUTOUTS.map(c => <button type="button" key={c.id} onClick={() => {setPending(c.id);setSelected(null)}} aria-pressed={pending === c.id} disabled={piece.cutouts.length >= 12}>+ {c.name} · {money(c.price)}</button>)}</div>
-        <small className="sm-note">Prix par ouverture, multiplié par la quantité de pièces.</small>
+        <div className="sm-cut-types">{CUTOUTS.map(c => <button type="button" key={c.id} onClick={() => {setPending(c.id);setSelected(null)}} aria-pressed={pending === c.id} disabled={piece.cutouts.length >= 12}>+ {c.name}</button>)}</div>
       </div>}
       {piece.cutoutsEnabled && <PieceDiagram piece={piece} update={update} pending={pending} setPending={setPending} selected={selected} setSelected={setSelected} />}
-      {piece.finishEnabled && !piece.cutoutsEnabled && <div className="sm-edge-buttons">{EDGES.map(e=><button type="button" key={e.id} aria-pressed={piece.edges.includes(e.id)} onClick={()=>update({edges:piece.edges.includes(e.id)?piece.edges.filter(x=>x!==e.id):[...piece.edges,e.id]})}>{e.name}</button>)}</div>}
       {piece.cutoutsEnabled && piece.cutouts.map((c,i) => <div key={i} className={"sm-cut-row"+(selected===i?" active":"")}>
         <div><button type="button" className="sm-cut-select" onClick={()=>setSelected(i)} aria-pressed={selected===i}>{i+1}. {cutName(c.type)}</button><button type="button" className="sm-remove" onClick={() => {update({cutouts:piece.cutouts.filter((_,j) => j !== i)});setSelected(null)}}>Retirer</button></div>
         <div className="sm-cut-position">
@@ -132,9 +148,9 @@ function PieceCard({ piece, result, index, update, remove }) {
           <label>Longueur découpe (cm)<input type="number" min="0.1" step="0.1" max={l||0} value={Number((c.lengthCm||0).toFixed(2))} onFocus={()=>setSelected(i)} onChange={e=>changeCutout(i,{lengthCm:Number(e.target.value)})}/></label>
           <label>Largeur découpe (cm)<input type="number" min="0.1" step="0.1" max={w||0} value={Number((c.widthCm||0).toFixed(2))} onFocus={()=>setSelected(i)} onChange={e=>changeCutout(i,{widthCm:Number(e.target.value)})}/></label></>}
           <label>Bord gauche de l’ouverture (cm)<input type="number" min="0" step="0.5" max={Math.max(0,l-c.lengthCm)} value={Number(Math.max(0,c.x*l/100-c.lengthCm/2).toFixed(2))} onFocus={()=>setSelected(i)} onChange={e=>changeCutout(i,{x:bound((Number(e.target.value)+c.lengthCm/2)*100/(l||1))})}/></label>
-          <label>Bord haut de l’ouverture (cm)<input type="number" min="0" step="0.5" max={Math.max(0,w-c.widthCm)} value={Number(Math.max(0,c.y*w/100-c.widthCm/2).toFixed(2))} onFocus={()=>setSelected(i)} onChange={e=>changeCutout(i,{y:bound((Number(e.target.value)+c.widthCm/2)*100/(w||1))})}/></label>
+          <label>Bord arrière de l’ouverture (cm)<input type="number" min="0" step="0.5" max={Math.max(0,w-c.widthCm)} value={Number(Math.max(0,c.y*w/100-c.widthCm/2).toFixed(2))} onFocus={()=>setSelected(i)} onChange={e=>changeCutout(i,{y:bound((Number(e.target.value)+c.widthCm/2)*100/(w||1))})}/></label>
           <label>Centre depuis la gauche (cm)<input type="number" min="0" step="any" max={l||0} value={Number((c.x*(l||0)/100).toFixed(2))} onFocus={()=>setSelected(i)} onChange={e => changeCutout(i,{x:bound(Number(e.target.value)*100/(l||1))})} /></label>
-          <label>Centre depuis le haut (cm)<input type="number" min="0" step="any" max={w||0} value={Number((c.y*(w||0)/100).toFixed(2))} onFocus={()=>setSelected(i)} onChange={e => changeCutout(i,{y:bound(Number(e.target.value)*100/(w||1))})} /></label>
+          <label>Centre depuis l’arrière (cm)<input type="number" min="0" step="any" max={w||0} value={Number((c.y*(w||0)/100).toFixed(2))} onFocus={()=>setSelected(i)} onChange={e => changeCutout(i,{y:bound(Number(e.target.value)*100/(w||1))})} /></label>
         </div>
       </div>)}
       {piece.cutoutsEnabled && piece.cutouts.length > 0 && <small className="sm-note">Dimensions et positions indicatives (centre de la découpe), à valider avec les gabarits des appareils et l’atelier. Identiques pour chaque exemplaire de cette pièce.</small>}
@@ -174,18 +190,27 @@ export default function SurMesureCalculator({ marble }) {
   }
   return <section className="sm-card sm-calculator">
     <h2>Configurez vos mesures</h2>
-    {pieces.map((p,i) => <PieceCard key={p.id} piece={p} result={c.detailedPieces[i]} index={i} update={patch => updatePiece(p.id,patch)} remove={pieces.length > 1 ? () => setPieces(prev => prev.filter(x => x.id !== p.id)) : null}/>)}
+    {pieces.map((p,i) => <PieceCard key={p.id} piece={p} index={i} update={patch => updatePiece(p.id,patch)} remove={pieces.length > 1 ? () => setPieces(prev => prev.filter(x => x.id !== p.id)) : null}/>)}
     <button className="sm-add" type="button" disabled={pieces.length >= MAX_PIECES} onClick={() => setPieces(prev => prev.length < MAX_PIECES ? [...prev,newPiece(nextId.current++)] : prev)}>+ Ajouter une autre pièce</button>
-    <label className="sm-install"><input type="checkbox" checked={installation} onChange={e => setInstallation(e.target.checked)} /><div><strong>Installation / pose</strong><small>Facultatif</small>{installation && <small>{INSTALLATION_PRICE} DH / m² · Clé en main : transport, fournitures de pose et main-d’œuvre. Le total comprend également la matière.</small>}</div></label>
+    <label className="sm-install"><input type="checkbox" checked={installation} onChange={e => setInstallation(e.target.checked)} /><div><strong>Installation / pose</strong><small>Facultatif</small>{installation && <small>Clé en main : transport, fournitures de pose et main-d’œuvre. Le total comprend également la matière.</small>}</div></label>
     <div className="sm-summary" aria-live="polite">
       <h2>Récapitulatif</h2>
       <div><span>Matière</span><strong>{marble.name}</strong></div>
       <div><span>Surface totale</span><strong>{format(c.totalSurface)} m²</strong></div>
       <div><span>Pièces</span><strong>{c.totalQuantity}</strong></div>
-      <div><span>Matière · 989 DH/m²</span><strong>{money(c.materialTotal)}</strong></div>
-      {pieces.some(p => p.finishEnabled) && <div><span>Finition · {format(c.finishingLength)} ml</span><strong>{money(c.finishingTotal)}</strong></div>}
-      {installation && <div><span>Pose · {format(c.totalSurface)} m²</span><strong>{money(c.installationTotal)}</strong></div>}
-      {pieces.some(p => p.cutoutsEnabled) && <div><span>Découpes ({c.cutoutCount})</span><strong>{money(c.cutoutTotal)}</strong></div>}
+      <div><span>Matière · {MATERIAL_PRICE} DH/m²</span><strong>{money(c.materialTotal)}</strong></div>
+      {FINISHES.map(f => {
+        const matching=c.detailedPieces.filter(p=>p.finishEnabled&&p.finishType===f.id);
+        if (!matching.length) return null;
+        const length=matching.reduce((n,p)=>n+p.finishingLength,0);
+        const total=matching.reduce((n,p)=>n+p.finishingTotal,0);
+        return <div key={f.id}><span>{f.name} · {format(length)} ml × {f.price} DH/ml</span><strong>{money(total)}</strong></div>;
+      })}
+      {installation && <div><span>Pose · {format(c.totalSurface)} m² × {INSTALLATION_PRICE} DH/m²</span><strong>{money(c.installationTotal)}</strong></div>}
+      {CUTOUTS.map(type => {
+        const count=c.detailedPieces.reduce((n,p)=>n+p.quantity*p.cutouts.filter(cut=>cut.type===type.id).length,0);
+        return count>0 ? <div key={type.id}><span>{type.name} · {count} × {type.price} DH</span><strong>{money(count*type.price)}</strong></div> : null;
+      })}
       <div className="sm-total"><span>Total estimatif</span><strong>{money(c.totalPrice)}</strong></div>
       <small className="sm-note">{installation ? "Transport inclus avec la pose clé en main." : "Hors livraison."}</small>
     </div>

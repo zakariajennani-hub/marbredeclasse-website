@@ -20,7 +20,6 @@ export default function SurMesurePage() {
           <div className="sm-title">
             <p className="sm-kicker">MARBRE DE CLASSE · SUR MESURE</p>
             <h1>{marble?.name || "Granit & quartz"}<br />sur mesure</h1>
-            <div className="sm-price"><strong>989 DH</strong><span> / m²</span></div>
             <div className="sm-spec"><span>Découpe sur mesure</span><span>Livraison partout au Maroc</span></div>
           </div>
           {marble && <MarbleHero key={marble.id} marble={marble} />}

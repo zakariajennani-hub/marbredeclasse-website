@@ -175,3 +175,24 @@
 .sm-ruler-sticky-x span{top:9px}
 .sm-ruler-sticky-x span:after{height:14px}
 .sm-ruler-sticky-y span{right:8px}
+
+/* Finish selection lives entirely in its own compact top-down plan. */
+.sm-finish-diagram{margin:0 0 12px}
+.sm-finish-plan{padding:37px 62px;display:flex;justify-content:center}
+.sm-finish-plate{width:100%;max-width:390px;min-height:106px;max-height:220px;position:relative;display:grid;place-items:center;isolation:isolate}
+.sm-finish-plate-fill{position:absolute;inset:0;border:1px solid #a9ad9d;background:linear-gradient(135deg,#e0e0d5,#f8f8f1 55%,#d6d9cc);border-radius:2px;z-index:-1}
+.sm-finish-dimensions{font-size:12px;font-weight:600;color:#656c5e}
+.sm-finish-side{position:absolute;background:transparent;border:0;padding:0;display:grid;place-items:center;color:var(--olive);z-index:1}
+.sm-finish-side.top,.sm-finish-side.bottom{left:0;right:0;height:36px}
+.sm-finish-side.top{top:-18px}.sm-finish-side.bottom{bottom:-18px}
+.sm-finish-side.left,.sm-finish-side.right{top:0;bottom:0;width:48px}
+.sm-finish-side.left{left:-24px}.sm-finish-side.right{right:-24px}
+.sm-finish-side::before{content:"";position:absolute;background:#a3aa98;border-radius:4px;border:1px solid #fff}
+.sm-finish-side.top::before,.sm-finish-side.bottom::before{height:6px;left:0;right:0;top:15px}
+.sm-finish-side.left::before,.sm-finish-side.right::before{width:6px;top:0;bottom:0;left:21px}
+.sm-finish-side span{position:relative;display:block;padding:5px 9px;border:1px solid #a9af9f;border-radius:7px;background:white;color:#404c33;white-space:nowrap;font-size:11px;font-weight:650;line-height:1.2}
+.sm-finish-side[aria-pressed=true]::before{background:var(--olive);border-color:var(--olive)}
+.sm-finish-side[aria-pressed=true] span{background:var(--olive);color:white;border-color:var(--olive)}
+.sm-finish-side:focus-visible{outline-offset:0}
+.sm-finish-profile-title{margin-top:10px!important;font-weight:600}
+@media(max-width:500px){.sm-finish-plan{padding:30px 42px}.sm-finish-side span{padding:5px 6px;font-size:10px}.sm-finish-plate{min-height:86px}}
