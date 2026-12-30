@@ -1,16 +1,18 @@
+import { internalAttribution } from "./internalAttribution.js";
 export const createEventId = () =>
   typeof crypto !== "undefined" && crypto.randomUUID
     ? crypto.randomUUID()
     : `lead-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
 export const getTracking = (allowed) => {
-  if (!allowed) return { landing_page: window.location.origin + window.location.pathname };
+  if (!allowed) return { internal_campaign:internalAttribution(), landing_page: window.location.origin + window.location.pathname };
   const params = new URLSearchParams(window.location.search);
   const read = (key) => params.get(key) || localStorage.getItem(key) || "";
   const cookie = (key) =>
     document.cookie.split("; ").find((s) => s.startsWith(key + "="))?.slice(key.length + 1) || "";
 
   return {
+    internal_campaign:internalAttribution(),
     gclid: read("gclid"),
     gbraid: read("gbraid"),
     wbraid: read("wbraid"),
@@ -28,4 +30,5 @@ export const getTracking = (allowed) => {
     browser: navigator.userAgent,
   };
 };
+
 

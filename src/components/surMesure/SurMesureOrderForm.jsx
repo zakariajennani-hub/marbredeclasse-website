@@ -1,9 +1,9 @@
 import { useRef, useState } from "react";
-import { Link } from "react-router-dom";
 import {
-  hasMarketingConsent, setMarketingTrackingConsent, trackAddToCart,
+  hasMarketingConsent, hasLimitedMeasurement, trackAddToCart,
   trackInitiateCheckout, trackLead, trackWhatsAppClick,
 } from "../../utils/analytics";
+import { MeasurementStatus } from "../MeasurementPreferences";
 import { createEventId, getTracking } from "../../utils/quoteTracking";
 import buildWhatsAppMessage from "../../utils/buildWhatsAppMessage";
 
@@ -13,7 +13,6 @@ const WA_NUMBER = "212715703927";
 export default function SurMesureOrderForm({ getOrder }) {
   const [client, setClient] = useState(emptyClient);
   const [contactConsent, setContactConsent] = useState(false);
-  const [marketingConsent, setMarketingConsent] = useState(() => hasMarketingConsent());
   const [errors, setErrors] = useState({});
   const [sending, setSending] = useState(false);
   const [receipt, setReceipt] = useState(null);
@@ -46,7 +45,7 @@ export default function SurMesureOrderForm({ getOrder }) {
     setSending(true);
     try {
       let advertisingAllowed = false;
-      try { advertisingAllowed = setMarketingTrackingConsent(marketingConsent); }
+      try { advertisingAllowed = hasMarketingConsent(); }
       catch (error) { console.error("SUR MESURE CONSENT:", error); }
       const eventId = advertisingAllowed ? createEventId() : "";
       const total = order.total;
@@ -84,7 +83,7 @@ export default function SurMesureOrderForm({ getOrder }) {
         localStorage.removeItem("vasqueOrder");
       } catch { /* The CRM is already saved. */ }
       try {
-        if (advertisingAllowed) trackLead({ source:"sur_mesure", value:total, city:normalized.city, productName:order.productName, fullName:normalized.fullName, phone:normalized.phone, eventId });
+        if (advertisingAllowed || hasLimitedMeasurement()) trackLead({ source:"sur_mesure", value:total, city:normalized.city, productName:order.productName, fullName:normalized.fullName, phone:normalized.phone, eventId });
       } catch (error) { console.error("SUR MESURE TRACKING:", error); }
     } catch (error) {
       setErrors({ submit:error.message || "Impossible d’enregistrer votre demande. Veuillez réessayer." });
@@ -123,11 +122,9 @@ export default function SurMesureOrderForm({ getOrder }) {
       <span>J’accepte que mes données soient utilisées pour vous contacter.</span>
     </label>
     {errors.contact && <p className="sm-error" role="alert">{errors.contact}</p>}
-    <label className="sm-order-consent">
-      <input type="checkbox" checked={marketingConsent} onChange={e=>{setMarketingConsent(e.target.checked);if(!e.target.checked)setMarketingTrackingConsent(false);}}/>
-      <span>J’autorise la mesure publicitaire de ma demande via Meta et Google (facultatif). <Link to="/politique-confidentialite" target="_blank" rel="noopener noreferrer">Confidentialité</Link>.</span>
-    </label>
+    <MeasurementStatus />
     {(errors.order || errors.submit) && <p className="sm-error" role="alert">{errors.order || errors.submit}</p>}
     <button type="submit" className="sm-confirm sm-order-submit" disabled={sending}><span>{sending ? "Enregistrement en cours…" : "Confirmer le devis"}</span><span aria-hidden="true">→</span></button>
   </form>;
 }
+

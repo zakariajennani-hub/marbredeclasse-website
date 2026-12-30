@@ -1,3 +1,4 @@
+import CampaignReport from "../components/CampaignReport";
 import { useCallback,useEffect,useMemo,useState } from "react";
 import { Link } from "react-router-dom";
 import SalesAlerts from "./SalesAlerts";
@@ -322,6 +323,7 @@ export default function AdminSalesPage(){
       {!metrics.length&&<p>Aucun compte commercial actif configuré.</p>}
     </div>
 
+    {isManager&&<CampaignReport orders={orders} from={from} to={to} dateBasis={dateBasis}/>}
     {isManager&&<details className="sales-targets">
       <summary>⚙️ Objectifs, primes et dates de début des vendeuses</summary>
       <p>Les montants servent de référence pour le calcul de la prime. Aucune prime n'est versée automatiquement.</p>
@@ -476,3 +478,4 @@ export default function AdminSalesPage(){
     </div>
   </main>;
 }
+

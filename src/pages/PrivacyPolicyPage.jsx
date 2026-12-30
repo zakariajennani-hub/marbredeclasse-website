@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { setMarketingTrackingConsent } from "../utils/analytics";
+import { setMeasurementPreference, getMarketingConsentDecision } from "../utils/analytics";
+import { openMeasurementPreferences } from "../components/MeasurementPreferences";
 import "./LegalPage.css";
 
 export default function PrivacyPolicyPage() {
@@ -43,7 +44,7 @@ export default function PrivacyPolicyPage() {
           l’exécution du service. Avec votre accord publicitaire distinct et facultatif,
           certaines données (événements de conversion, valeur du devis, identifiants
           publicitaires, données de contact destinées au rapprochement) peuvent être
-          transmises à Meta et Google afin de mesurer les campagnes.
+          transmises à Meta et Google afin de mesurer les campagnes. La mesure Google limitée, autorisée séparément, utilise des signaux techniques sans cookies publicitaires ni données de contact. Ces signaux peuvent inclure des informations techniques sur la visite. Le refus total ne lance aucun outil publicitaire. Pour nos statistiques internes, les libellés généraux de campagne (source, support, nom de campagne) peuvent être associés à la demande ; ils ne sont pas des identifiants individuels de clic et ne sont pas transmis aux plateformes sans accord.
         </p>
 
         <h2>4. Conservation des données</h2>
@@ -71,7 +72,8 @@ export default function PrivacyPolicyPage() {
           publicitaire. Vous pouvez refuser la mesure publicitaire et envoyer
           votre demande. Vous pouvez retirer votre accord pour ce navigateur à
           tout moment ; pour une demande déjà enregistrée, contactez-nous.</p>
-        <button type="button" onClick={()=>{setMarketingTrackingConsent(false);setWithdrawn(true);}}>Refuser ou retirer la mesure publicitaire</button>
+        <button type="button" onClick={()=>{const before=getMarketingConsentDecision();setMeasurementPreference("declined");setWithdrawn(true);if(before==="accepted"||before==="limited")window.location.reload();}}>Refuser ou retirer la mesure publicitaire</button>
+        <button type="button" onClick={openMeasurementPreferences}>Modifier mes préférences</button>
         {withdrawn && <p role="status">Préférence publicitaire désactivée pour ce navigateur.</p>}
         <h2>7. Vos droits</h2>
         <p>

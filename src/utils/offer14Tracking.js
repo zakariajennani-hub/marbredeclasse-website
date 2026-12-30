@@ -1,5 +1,5 @@
 import { attribution, id, name, price } from "../../lib/offer14.js";
-import { getMarketingConsentDecision, hasMarketingConsent, setMarketingTrackingConsent } from "./analytics.js";
+import { getMarketingConsentDecision, hasMarketingConsent, hasLimitedMeasurement, limitedGoogleEvent, setMarketingTrackingConsent } from "./analytics.js";
 
 export const consentGiven = hasMarketingConsent;
 export const consentChoice = getMarketingConsentDecision;
@@ -67,10 +67,12 @@ export function trackingFields() {
 }
 
 export function savedLead(quoteId,requestId) {
-  if (!ready || !consentGiven() || !quoteId || !requestId) return;
+  if (!quoteId || !requestId || (!hasLimitedMeasurement() && (!ready || !consentGiven()))) return;
   const transaction = "quote-"+quoteId;
   if (reported.has(transaction)) return;
   reported.add(transaction);
-  emit("generate_lead","Lead",transaction,"offer14-"+requestId);
+  if(hasLimitedMeasurement())limitedGoogleEvent("generate_lead",{value:price,source:"offer14"});
+  else emit("generate_lead","Lead",transaction,"offer14-"+requestId);
 }
+
 

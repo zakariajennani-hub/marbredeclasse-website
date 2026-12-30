@@ -21,8 +21,8 @@ import AdminWhatsAppPage from "./pages/AdminWhatsAppPage";
 import AdminSalesPage from "./pages/AdminSalesPage";
 import ChairsPage from "./pages/ChairsPage";
 import TableAMangerPage from "./pages/TableAMangerPage";
+import MeasurementPreferences from "./components/MeasurementPreferences";
 import { initAnalytics, trackPageView } from "./utils/analytics";
-import { initClarity } from "./utils/clarity";
 
 function ScrollToTop() {
   const location = useLocation();
@@ -42,6 +42,7 @@ function RouteChangeTracker() {
   const location = useLocation();
 
   useEffect(() => {
+    if (/^\/admin(?:\/|$)/.test(location.pathname)) return;
     initAnalytics();
     trackPageView();
   }, [location.pathname, location.search]);
@@ -49,15 +50,18 @@ function RouteChangeTracker() {
   return null;
 }
 
+function PublicPreferences() {
+  const location=useLocation();
+  return /^\/admin(?:\/|$)/.test(location.pathname)?null:<MeasurementPreferences/>;
+}
+
 export default function App() {
-  useEffect(() => {
-    initClarity();
-  }, []);
 
   return (
     <BrowserRouter>
       <ScrollToTop />
       <RouteChangeTracker />
+      <PublicPreferences />
       <Navbar />
 
       <Routes>

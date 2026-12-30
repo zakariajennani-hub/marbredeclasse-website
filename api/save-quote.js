@@ -1,6 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
 import { buildRequest, id as offerId } from "../lib/offer14.js";
 import crypto from "node:crypto";
+import { cleanCampaignLabels } from "../lib/internalAttribution.js";
 import { buildSurMesureOrder } from "../lib/surMesure.js";
 import {queueCrmPush} from "../lib/crmPush.js";
 
@@ -43,9 +44,15 @@ async function sendMetaLead({ quote, eventId, consent }) {
   if (!pixelId || !accessToken) return { skipped: true, reason: "Meta not configured" };
 
   const phone = normalizePhone(quote.phone);
+  const person = String(quote.client_name || "").trim().split(/\s+/).filter(Boolean);
+  const normalizeMatch = value => String(value || "").normalize("NFKD").replace(/\p{M}/gu,"").toLowerCase().replace(/[^\p{L}\p{N}]/gu,"");
   const user_data = {
     external_id: hash(`quote-${quote.id}`),
     ...(phone ? { ph: [hash(phone)] } : {}),
+    ...(person[0] && normalizeMatch(person[0]) ? { fn:[hash(normalizeMatch(person[0]))] } : {}),
+    ...(person.length>1 && normalizeMatch(person.slice(1).join(" ")) ? { ln:[hash(normalizeMatch(person.slice(1).join(" ")))] } : {}),
+    ...(normalizeMatch(quote.city) ? { ct:[hash(normalizeMatch(quote.city))] } : {}),
+    country:[hash("ma")],
     ...(quote.fbp ? { fbp: quote.fbp } : {}),
     ...(quote.fbc ? { fbc: quote.fbc } : {}),
     ...(quote.client_ip ? { client_ip_address: quote.client_ip } : {}),
@@ -87,7 +94,7 @@ async function sendMetaLead({ quote, eventId, consent }) {
   );
 
   const data = await response.json().catch(() => ({}));
-  if (!response.ok || data.error || data.events_received === 0) {
+  if (!response.ok || data.error || Number(data.events_received || 0) < 1) {
     throw new Error(`Meta CAPI returned HTTP ${response.status}: ${JSON.stringify(data).slice(0, 1000)}`);
   }
 
@@ -153,6 +160,10 @@ export default async function handler(req, res) {
       order = {...order, contactConsent: body.contact_consent};
     }
     const consent = body.marketing_consent === true;
+    const internalCampaign = cleanCampaignLabels(body.internal_campaign);
+    // Only server-sanitized metadata may be kept. Do not accept a client-supplied copy inside order_data.
+    const {internalCampaign:ignored, ...orderFields}=order;
+    order={...orderFields,...(internalCampaign.utm_source?{internalCampaign}: {})};
     const eventId = clean(body.meta_lead_event_id, 150) || crypto.randomUUID();
     let landingPage = clean(body.landing_page, 1500);
     if (!consent) {
@@ -228,7 +239,7 @@ export default async function handler(req, res) {
 
     if (consent) {
       try {
-        const trackingQuote = { ...quote, ...metaData, phone, landing_page: clean(body.landing_page, 1500) };
+        const trackingQuote = { ...quote, ...metaData, phone, client_name:clientName, city, landing_page: clean(body.landing_page, 1500) };
         const result = await sendMetaLead({ quote: trackingQuote, eventId, consent });
         if (result.sent) {
           await supabase.from("quote_requests")

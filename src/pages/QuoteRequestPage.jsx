@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { hasMarketingConsent, setMarketingTrackingConsent, trackLead, trackWhatsAppClick } from "../utils/analytics";
+import { hasMarketingConsent, hasLimitedMeasurement, trackLead, trackWhatsAppClick } from "../utils/analytics";
+import { MeasurementStatus } from "../components/MeasurementPreferences";
 import { createEventId, getTracking } from "../utils/quoteTracking";
 import { readQuoteOrder } from "../utils/normalizeQuoteOrder";
 import buildWhatsAppMessage from "../utils/buildWhatsAppMessage";
@@ -19,7 +20,6 @@ export default function QuoteRequestPage() {
   const [formError, setFormError] = useState("");
   const [waFallback, setWaFallback] = useState("");
   const [contactConsent, setContactConsent] = useState(false);
-  const [marketingConsent, setMarketingConsent] = useState(() => hasMarketingConsent());
 
   useEffect(() => {
     const saved = readQuoteOrder();
@@ -64,7 +64,7 @@ export default function QuoteRequestPage() {
     setIsSubmitting(true);
 
     const normalizedClient = { ...client, fullName, phone, city };
-    const advertisingAllowed = setMarketingTrackingConsent(marketingConsent);
+    const advertisingAllowed = hasMarketingConsent();
     const tracking = getTracking(advertisingAllowed);
     const eventId = advertisingAllowed ? createEventId() : "";
 
@@ -122,7 +122,7 @@ export default function QuoteRequestPage() {
       }));
       localStorage.removeItem("vasqueOrder");
 
-      if (advertisingAllowed) {
+      if (advertisingAllowed || hasLimitedMeasurement()) {
         trackLead({
           source: order.orderType || "devis",
           value: total,
@@ -219,15 +219,7 @@ export default function QuoteRequestPage() {
               />
               <span>J’accepte que mes données soient utilisées pour vous contacter.</span>
             </label>
-            <label style={{ display: "flex", gap: 10, alignItems: "flex-start", marginTop: 12 }}>
-              <input
-                type="checkbox"
-                checked={marketingConsent}
-                onChange={(e) => { setMarketingConsent(e.target.checked); if (!e.target.checked) setMarketingTrackingConsent(false); }}
-                style={{ marginTop: 5 }}
-              />
-              <span>J’autorise aussi la mesure publicitaire de ma demande via Meta et Google (facultatif). <Link to="/politique-confidentialite">Confidentialité</Link>.</span>
-            </label>
+            <MeasurementStatus />
 
             {formError && <p className="quote-form-error" role="alert">{formError}</p>}
             {waFallback && (

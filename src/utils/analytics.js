@@ -1,3 +1,4 @@
+import { captureInternalAttribution } from "./internalAttribution.js";
 const PIXEL_ID = "864493949510284";
 const GA4_ID = "G-J31ZKFQCJ3";
 const DEFAULT_CURRENCY = "MAD";
@@ -11,21 +12,27 @@ let gaInitialized = false;
 let gtmInitialized = false;
 let googleConsentInitialized = false;
 let deniedInCurrentPage = false;
+let limitedInCurrentPage = false;
 
 const isBrowser = () => typeof window !== "undefined";
 
 export const getMarketingConsentDecision = () => {
   if (!isBrowser()) return null;
+  if (limitedInCurrentPage) return "limited";
   if (deniedInCurrentPage) return "declined";
   try {
     const choice = localStorage.getItem(CONSENT_KEY);
     // An older refusal stays a refusal; older Meta-only acceptance is not a new Google opt-in.
     if (choice === "declined") return "declined";
+    if (choice === "limited" && localStorage.getItem(CONSENT_VERSION_KEY) === CONSENT_VERSION) return "limited";
     if (choice === "accepted" && localStorage.getItem(CONSENT_VERSION_KEY) === CONSENT_VERSION) return "accepted";
     return null;
   } catch { return null; }
 };
 export const hasMarketingConsent = () => getMarketingConsentDecision() === "accepted";
+
+export const hasLimitedMeasurement = () => getMarketingConsentDecision() === "limited";
+const publicPage = () => isBrowser() && !/^\/admin(?:\/|$)/.test(window.location.pathname);
 
 const hasFbq = () => hasMarketingConsent() && typeof window.fbq === "function";
 
@@ -44,6 +51,7 @@ const ensureDataLayer = () => {
 
 export const captureAdClickIds = () => {
   if (!isBrowser()) return;
+  captureInternalAttribution();
   const params = new URLSearchParams(window.location.search);
   // Before consent, keep campaign context only in this page's memory.
   for (const key of ATTRIBUTION_KEYS.slice(0,9)) {
@@ -107,15 +115,17 @@ const splitFullName = (fullName = "") => {
 };
 
 const initGA4Direct = () => {
-  if (!hasMarketingConsent() || gaInitialized) return;
-  googleConsent(true);
+  if ((!hasMarketingConsent() && !hasLimitedMeasurement()) || gaInitialized) return;
+  const full = hasMarketingConsent();
+  googleConsent(full);
+  window.gtag("set", "ads_data_redaction", true);
   gaInitialized = true;
   const gaScript = document.createElement("script");
   gaScript.async = true;
   gaScript.src = `https://www.googletagmanager.com/gtag/js?id=${GA4_ID}`;
   document.head.appendChild(gaScript);
   window.gtag("js", new Date());
-  window.gtag("config", GA4_ID, { send_page_view:false });
+  window.gtag("config", GA4_ID, { send_page_view:false, ...(full ? {} : {allow_google_signals:false,allow_ad_personalization_signals:false,page_location:window.location.origin+window.location.pathname,page_referrer:""}) });
 };
 
 const pushDataLayer = (eventName, data = {}) => {
@@ -157,7 +167,7 @@ const trackAll = ({
   metaData = {},
   metaEventId = "",
 }) => {
-  if (!hasMarketingConsent()) return;
+  if (!publicPage() || !hasMarketingConsent()) return;
   if (dataLayerEvent) {
     pushDataLayer(dataLayerEvent, dataLayerData);
   }
@@ -217,6 +227,8 @@ export const initAnalytics = () => {
 
   ensureDataLayer();
   captureAdClickIds();
+  if (!publicPage()) return;
+  if (hasLimitedMeasurement()) { initGA4Direct(); return; }
   if (!hasMarketingConsent()) return;
   googleConsent(true);
   initGTM();
@@ -259,6 +271,7 @@ export const initAnalytics = () => {
 
 export const setMarketingTrackingConsent = (allowed, {initialize=true}={}) => {
   if (!isBrowser()) return false;
+  limitedInCurrentPage = false;
   deniedInCurrentPage = allowed !== true;
   try {
     localStorage.setItem(CONSENT_KEY, allowed === true ? "accepted" : "declined");
@@ -287,9 +300,34 @@ export const setMarketingTrackingConsent = (allowed, {initialize=true}={}) => {
   return hasMarketingConsent();
 };
 
+// Limited measurement is a separate affirmative choice, never inferred from refusal.
+export const setMeasurementPreference = (choice) => {
+  if (!isBrowser()) return null;
+  if (choice === "limited") {
+    setMarketingTrackingConsent(false);
+    try {
+      localStorage.setItem(CONSENT_KEY,"limited");
+      localStorage.setItem(CONSENT_VERSION_KEY,CONSENT_VERSION);
+      limitedInCurrentPage=true;
+      deniedInCurrentPage=false;
+    } catch { return "declined"; }
+    initAnalytics();
+  } else setMarketingTrackingConsent(choice === "accepted");
+  return getMarketingConsentDecision();
+};
+export const limitedGoogleEvent = (eventName, {value,source}={}) => {
+  if (!publicPage() || !hasLimitedMeasurement() || !["page_view","generate_lead"].includes(eventName)) return;
+  initGA4Direct();
+  window.gtag?.("event",eventName,{page_location:window.location.origin+window.location.pathname,page_referrer:"",
+    ...(Number.isFinite(value)?{value,currency:"MAD"}:{}),
+    ...(source?{source}:{}),send_to:GA4_ID});
+};
+
 export const trackPageView = () => {
   if (!isBrowser()) return;
 
+  if (!publicPage()) return;
+  if (hasLimitedMeasurement()) { limitedGoogleEvent("page_view"); return; }
   const pageData = {
     page_location: window.location.href,
     page_path: window.location.pathname,
@@ -424,6 +462,8 @@ export const trackLead = ({
   lastName = "",
   eventId = "",
 } = {}) => {
+  if (hasLimitedMeasurement()) { limitedGoogleEvent("generate_lead",{value,source}); return; }
+  if (!publicPage()) return;
   setGoogleEnhancedUserData({
     email,
     phone,
@@ -655,3 +695,4 @@ export const trackCustomEvent = (eventName, data = {}) => {
     metaData: data,
   });
 };
+

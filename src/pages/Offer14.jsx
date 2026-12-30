@@ -1,6 +1,9 @@
 import {useEffect, useRef, useState} from "react";
 import {normalizeMA, photos, price, regions} from "../../lib/offer14.js";
-import {begin, consentGiven, consentChoice, setConsent, startMeasurement, trackingFields, savedLead} from "../utils/offer14Tracking.js";
+import {begin, consentGiven, startMeasurement, trackingFields, savedLead} from "../utils/offer14Tracking.js";
+import MeasurementPreferences from "../components/MeasurementPreferences";
+import { initAnalytics, hasLimitedMeasurement, trackPageView } from "../utils/analytics";
+import { internalAttribution } from "../utils/internalAttribution.js";
 import copy from "./offer14.json";
 import offerStyles from "./Offer14.css?inline";
 
@@ -8,29 +11,6 @@ const preview = location.hostname.endsWith(".vercel.app");
 const reviewPhotos = [5,8,1,6,2,7,3,4].map(n=>"/offer14/real-v2-0"+n+"-800.webp");
 const amount = n => n.toLocaleString("fr-FR")+" DH";
 const stars = <span className="o-stars" aria-label="5/5">★★★★★</span>;
-
-// Basic Consent Mode: queue instructions before loading any measurement script.
-function queueConsent(command, state) {
-  function enqueue() { (window.dataLayer ||= []).push(arguments); }
-  enqueue("consent", command, {
-    analytics_storage:state, ad_storage:state, ad_user_data:state, ad_personalization:state
-  });
-}
-if (!preview) queueConsent("default","denied");
-
-function initialChoice() {
-  return consentChoice() === null;
-}
-
-const choiceStyles = `
-.offer14 .o-choice{background:#fffdf7;border-bottom:1px solid var(--line);padding:12px 4%;display:flex;align-items:center;justify-content:center;gap:12px;flex-wrap:wrap;font-size:14px}
-.offer14 .o-choice p{margin:0;max-width:680px}
-.offer14 .o-choice a,.offer14 .o-settings{text-decoration:underline;text-underline-offset:3px}
-.offer14 .o-choice div{display:flex;gap:10px}
-.offer14 .o-choice button{min-width:98px;min-height:44px;padding:8px 16px;border:1px solid var(--olive);border-radius:12px;color:var(--olive)}
-.offer14 .o-choice button:hover{background:#eeefe7}
-.offer14 .o-settings{display:block;margin:0 auto;padding:14px;font-size:14px}
-`;
 
 export default function Offer14() {
   const [ar,language]=useState(()=>new URLSearchParams(location.search).get("lang")==="ar");
@@ -40,21 +20,7 @@ export default function Offer14() {
   const [sending,busy]=useState(false);
   const [error,warn]=useState("");
   const [receipt,confirm]=useState(null);
-  const [showChoice,showOptions]=useState(initialChoice);
-  const [storageError,setStorageError]=useState(false);
   const initialized=useRef(false);
-  function decide(allowed) {
-    if (allowed && !consentGiven()) queueConsent("update","granted");
-    initialized.current=true;
-    setConsent(allowed);
-    if (initialChoice() || allowed!==consentGiven()) {
-      queueConsent("update","denied");
-      setStorageError(true);
-      return;
-    }
-    setStorageError(false);
-    showOptions(false);
-  }
   const [review,selectReview]=useState(null);
   const dialog=useRef(null), start=useRef(0), locked=useRef(false), request=useRef({});
   const fee=regions.find(([key])=>key===region)?.[1];
@@ -64,10 +30,11 @@ export default function Offer14() {
     document.documentElement.lang=ar?"ar":"fr";
     document.documentElement.dir=ar?"rtl":"ltr";
     document.title=t.title;
-    if (!preview && !initialized.current && consentGiven()) {
+    if (!preview && !initialized.current) {
       initialized.current=true;
-      queueConsent("update","granted");
-      startMeasurement();
+      initAnalytics();
+      if(consentGiven())startMeasurement();
+      else if(hasLimitedMeasurement())trackPageView();
     }
   },[ar,t]);
   function switchLang(value) {
@@ -100,13 +67,13 @@ export default function Offer14() {
       const marketing=consentGiven();
       const response=await fetch("/api/save-quote",{
         method:"POST",headers:{"Content-Type":"application/json"},
-        body:JSON.stringify({...fields,phone,offer:"14",requestId,...(marketing?trackingFields():{})}),
+        body:JSON.stringify({...fields,phone,offer:"14",requestId,internal_campaign:internalAttribution(),...(marketing?trackingFields():{})}),
         signal:AbortSignal.timeout(25000)
       });
       const result=await response.json();
       if (!response.ok || !result.success || !result.quote?.id) throw new Error();
       confirm(result.quote.id);
-      if (marketing) {
+      if (marketing || hasLimitedMeasurement()) {
         try { savedLead(result.quote.id,requestId); } catch { /* CRM already saved */ }
       }
     } catch {
@@ -116,16 +83,8 @@ export default function Offer14() {
   }
   const thumbs=<a className="o-score" href="#reviews">{stars} <span>32 {t.reviewsNoun}</span></a>;
   return <div className="offer14">
-    <style>{offerStyles+choiceStyles}</style>
-    {!preview&&showChoice&&<section className="o-choice" aria-label={ar?"خيارات الخصوصية":"Préférences de confidentialité"}>
-      <p>{ar?"هل تسمح باستخدام ملفات تعريف الارتباط من Google وMeta لقياس الزيارات والطلبات وتخصيص الإعلانات؟ يمكنك الطلب حتى عند الرفض.":"Autorisez-vous les cookies Google et Meta pour mesurer les visites et commandes et personnaliser les annonces ? Vous pouvez commander même en cas de refus."}{" "}
-      <a href="/politique-confidentialite" target="_blank" rel="noreferrer">{t.privacyTitle}</a></p>
-      <div>
-        <button type="button" onClick={()=>decide(true)}>{ar?"قبول":"Accepter"}</button>
-        <button type="button" onClick={()=>decide(false)}>{ar?"رفض":"Refuser"}</button>
-      </div>
-      {storageError&&<span role="status">{ar?"تعذر حفظ اختيارك. يمكنك متابعة الطلب.":"Choix non enregistré. Vous pouvez commander."}</span>}
-    </section>}
+    <style>{offerStyles}</style>
+    {!preview&&<MeasurementPreferences ar={ar} trackOnChange={false} onChange={choice=>{if(choice==="accepted")startMeasurement();else if(choice==="limited")trackPageView();}}/>}
     <div className="o-strip">{preview ? (ar?"معاينة تجريبية · لن يُرسَل أي طلب":"Aperçu · Aucune commande ne sera envoyée") : t.delivery}</div>
     <div className="o-nav o-wrap">
       <a><img src="/offer14/logo.webp" alt="Marbre de Classe" width="178"/></a>
@@ -192,8 +151,8 @@ export default function Offer14() {
       {review===null?<img src={photos[photo]} alt={t["photo"+(photo+1)]}/>:<>
         {reviewPhotos[review]&&<img src={reviewPhotos[review]} alt=""/>}<p>{t.reviews[review][0]}</p><strong>{t.reviews[review][1]}</strong></>}
     </dialog>
-    {!preview&&<button type="button" className="o-settings" onClick={()=>{showOptions(true);window.scrollTo(0,0);}}>{ar?"تغيير خيارات الخصوصية":"Modifier mes préférences de confidentialité"}</button>}
     <div className="o-end">MARBRE DE CLASSE</div>
   </div>;
 }
+
 

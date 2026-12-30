@@ -6,6 +6,7 @@ import {resolveOfferImage,offerPageUrl} from "../lib/telegramOfferMedia.js";
 import {enrichCrmAdNames} from "../lib/crmAdAttribution.js";
 import {parseShopOrder} from "./telegram-shop-webhook.js";
 import crypto from "node:crypto";
+import { cleanCampaignLabels } from "../lib/internalAttribution.js";
 const GROUP="marbredeclasseshop Group";
 const MAX_MESSAGES=35;
 const compact=(s,n=240)=>String(s||"").replace(/[<>]/g,"").trim().slice(0,n);
@@ -48,6 +49,9 @@ async function trackedPurchase(quote,amount) {
   }
 }
 function safeQuote(q) {
+  const internal=cleanCampaignLabels(q.order_data?.internalCampaign);
+  const internalPlatform=/^(meta|meta_ads|facebook|facebook_ads|fb|instagram|instagram_ads|ig)$/.test(internal.utm_source||"")?"meta":
+    /^(google|google_ads|googleads|gads|adwords|youtube)$/.test(internal.utm_source||"")?"google":null;
   return {id:q.id,name:q.client_name||q.name,phone:q.phone,city:q.city||q.area,product_name:q.product_name,
     total_price:q.total_price,crm_source:q.crm_source||"site",crm_source_detail:q.crm_source_detail,
     crm_status:q.crm_status||"nouveau",status:q.status,assigned_to:q.assigned_to,
@@ -61,11 +65,14 @@ function safeQuote(q) {
     crm_offer_reference:q.crm_offer_reference,crm_product_page_url:q.crm_product_page_url,
     crm_language:q.crm_language,crm_ad_source:q.crm_ad_source,crm_ad_support:q.crm_ad_support,
     crm_ad_campaign:q.crm_ad_campaign,crm_ad_id:q.crm_ad_id,
-    crm_ad_platform:q.crm_ad_platform||null,
+    crm_ad_platform:q.crm_ad_platform||internalPlatform,
     crm_ad_name:q.crm_ad_name||null,crm_campaign_name:q.crm_campaign_name||null,
-    crm_campaign_utm_label:q.crm_campaign_utm_label||null,
-    utm_source:q.utm_source||null,utm_medium:q.utm_medium||null,
-    utm_campaign:q.utm_campaign||null,
+    crm_campaign_utm_label:q.crm_campaign_utm_label||internal.utm_campaign||null,
+    marketing_consent:q.marketing_consent===true,
+    meta_lead_confirmed:Boolean(q.meta_lead_sent_at),
+    internal_campaign:Boolean(internal.utm_source),
+    utm_source:q.utm_source||internal.utm_source||null,utm_medium:q.utm_medium||internal.utm_medium||null,
+    utm_campaign:q.utm_campaign||internal.utm_campaign||null,
     has_google_click:Boolean(q.gclid||q.gbraid||q.wbraid),
     has_meta_click:Boolean(q.fbclid||q.fbc),
     landing_page:q.landing_page||null};
@@ -366,3 +373,4 @@ export default async function handler(req,res) {
     return bad(res,"Action inconnue");
   }catch(error){console.error("ADMIN SALES ERROR",error);return bad(res,"Erreur du serveur",500);}
 }
+
