@@ -1,4 +1,4 @@
-import { FINISHES, EDGES, CUTOUTS, money as preciseMoney } from "../../lib/surMesure.js";
+import { getFinish, EDGES, CUTOUTS, money as preciseMoney } from "../../lib/surMesure.js";
 const money = (value) => {
   return Math.round(Number(value || 0)).toLocaleString("fr-FR") + " DH";
 };
@@ -69,7 +69,7 @@ Merci de me contacter pour confirmer les détails.
 const buildSurMesureMessage = ({ order, client, quoteId }) => {
   const fmt = n => Number(n || 0).toLocaleString("fr-FR", {maximumFractionDigits: 3});
   const piecesText = (order.pieces || []).map(piece => {
-    const finish = FINISHES.find(f => f.id === piece.finishType);
+    const finish = getFinish(piece.finishType);
     const edges = (piece.edges || []).map(id => EDGES.find(e => e.id === id)?.name || id).join(", ");
     const cuts = (piece.cutouts || []).map((c,i) => `${i+1}. ${CUTOUTS.find(t => t.id === c.type)?.name || c.type} · ${preciseMoney(c.price)}${c.lengthCm !== undefined ? (c.type === "faucet" ? ` · Ø ${fmt(c.lengthCm)} cm` : ` · ${fmt(c.lengthCm)} × ${fmt(c.widthCm)} cm`) : ""} — ${c.xCm ?? Math.round(c.x*piece.length)/100} cm depuis gauche, ${c.yCm ?? Math.round(c.y*piece.width)/100} cm depuis haut`).join("\n");
     return `📐 PIÈCE ${piece.index}

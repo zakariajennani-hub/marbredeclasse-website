@@ -146,3 +146,32 @@
 .sm-cut-row.active{border-color:#75815f}
 .sm-cut-select{border:0;background:none;padding:2px;font-weight:650;text-align:left;color:inherit;cursor:pointer}
 @media(max-width:500px){.sm-ruler-x,.sm-ruler-y{font-size:9px}.sm-ruled-layout{padding-left:31px;padding-right:6px}.sm-cut-resize{width:27px;height:27px;right:-12px;bottom:-12px}}
+
+
+/* Three photographic finish options and a precision drafting view. */
+.sm-finishes{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.sm-finishes button{padding:4px 4px 9px;overflow:hidden}
+.sm-profile-photo{display:block;width:100%;aspect-ratio:2/3;max-width:none;border-radius:6px;margin-bottom:4px;background-image:url("/images/marbles/sur-mesure/finish-profiles.webp");background-repeat:no-repeat;background-size:300% 100%;background-color:#e3e2da}
+.sm-finishes strong{font-size:12px}
+.sm-view-modes{display:flex;gap:6px;margin-top:10px}
+.sm-view-modes button{flex:1;background:white;border:1px solid var(--line);border-radius:8px;padding:8px;font-size:12px;font-weight:600}
+.sm-view-modes button[aria-pressed=true]{background:var(--olive);color:white;border-color:var(--olive)}
+.sm-ruler-note{margin:6px 0 8px}
+.sm-plan-scroll{display:block;overflow:auto;max-height:450px;max-width:100%;width:100%;padding:36px 24px 25px 38px;overscroll-behavior:contain;border:1px solid #d6d8cc;border-radius:8px;background:#f7f7f2;scrollbar-color:#818a77 #e6e8df}
+.sm-plan-detailed{box-sizing:content-box;min-width:0}
+.sm-plan-detailed .sm-ruler-x,.sm-plan-detailed .sm-ruler-y{font-size:10px;font-weight:600}
+.sm-centimeter-grid{background-image:repeating-linear-gradient(to right,#87917b66 0px,#87917b66 1px,transparent 1px,transparent 28px),repeating-linear-gradient(to bottom,#87917b66 0px,#87917b66 1px,transparent 1px,transparent 28px),repeating-linear-gradient(to right,#87917b26 0px,#87917b26 1px,transparent 1px,transparent 14px),repeating-linear-gradient(to bottom,#87917b26 0px,#87917b26 1px,transparent 1px,transparent 14px)}
+.sm-cut-offset{margin:6px 0}
+@media(max-width:500px){.sm-plan-scroll{max-height:340px}.sm-finishes button{padding:3px 3px 7px}.sm-finishes strong{font-size:10px}}
+
+.sm-options,.sm-diagram{min-width:0}
+
+/* Rulers remain readable while scrolling in both directions. */
+.sm-plan-scroll{display:grid;grid-template-columns:38px max-content;grid-template-rows:36px max-content;gap:0;justify-content:start;align-items:start;padding:0 24px 25px 0}
+.sm-plan-detailed{grid-column:2;grid-row:2}
+.sm-ruler-corner{position:sticky;top:0;left:0;grid-column:1;grid-row:1;display:grid;place-items:center;width:38px;height:36px;background:#e9eadf;color:#535c4e;font-size:10px;font-weight:600;z-index:10}
+.sm-ruler-sticky-x{position:sticky;top:0;left:auto;right:auto;grid-column:2;grid-row:1;height:36px;background:#f7f7f2;z-index:8;border-bottom:1px solid #a5ab9b}
+.sm-ruler-sticky-y{position:sticky;left:0;top:auto;bottom:auto;grid-column:1;grid-row:2;width:38px;background:#f7f7f2;z-index:8;border-right:1px solid #a5ab9b}
+.sm-ruler-sticky-x span{top:9px}
+.sm-ruler-sticky-x span:after{height:14px}
+.sm-ruler-sticky-y span{right:8px}

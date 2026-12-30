@@ -1,33 +1,30 @@
 import { useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { trackAddToCart, trackCustomEvent, trackInitiateCheckout } from "../../utils/analytics";
-import { MATERIAL_PRICE, INSTALLATION_PRICE, FINISHES, EDGES, CUTOUTS, MAX_PIECES, newPiece, calculateQuote, buildSurMesureOrder, fitCutout, rulerTicks, money } from "../../../lib/surMesure.js";
+import { MATERIAL_PRICE, INSTALLATION_PRICE, FINISHES, EDGES, CUTOUTS, MAX_PIECES, newPiece, calculateQuote, buildSurMesureOrder, fitCutout, rulerTicks, centimeterTicks, money } from "../../../lib/surMesure.js";
 
 const cutName = type => CUTOUTS.find(c => c.id === type)?.name || type;
 const format = n => Number(n || 0).toLocaleString("fr-FR", { maximumFractionDigits: 3 });
 const bound = (value) => Math.max(0, Math.min(100, Number(value) || 0));
 
+const finishPhotoPositions = { "45": "0%", rounded: "50%", normal: "100%" };
 function FinishProfile({ type }) {
-  const profiles = {
-    "45": "M10 16H75L105 46V72H10Z",
-    rounded: "M10 16H77Q105 16 105 44Q105 72 77 72H10Z",
-    recessed: "M10 16H105V33H88V51H105V72H10Z",
-    normal: "M10 16H102V72H10Z",
-  };
-  return <svg className="sm-profile" viewBox="0 0 116 88" aria-hidden="true">
-    <path d={profiles[type]} fill="#d5d5c9" stroke="#6b7262" strokeWidth="2" strokeLinejoin="round" />
-    <path d="M16 23H70" stroke="white" strokeWidth="3" strokeLinecap="round" />
-    <path d={type === "45" ? "M75 16L105 46" : type === "rounded" ? "M77 16Q105 16 105 44Q105 72 77 72" : type === "recessed" ? "M105 16V33H88V51H105V72" : "M102 16V72"} stroke="#404c33" strokeWidth="4" strokeLinecap="round" fill="none" />
-  </svg>;
+  return <span className="sm-profile-photo" role="img" aria-label={FINISHES.find(f=>f.id===type)?.name} style={{backgroundPosition:finishPhotoPositions[type]+" center"}} />;
 }
 
 function PieceDiagram({ piece, update, pending, setPending, selected, setSelected }) {
   const l = Number(String(piece.length).replace(",", ".")), w = Number(String(piece.width).replace(",", "."));
   const ready = l > 0 && w > 0 && l <= 10000 && w <= 10000;
+  const [detailed, setDetailed] = useState(true);
   const gesture = useRef(null);
   const slab = useRef(null);
+  const viewport = useRef(null);
   const ratio = ready ? Math.min(4, Math.max(0.4, l / w)) : 2;
-  const xs = ready ? rulerTicks(l,10) : [], ys = ready ? rulerTicks(w,8) : [];
+  const xs = useMemo(()=>ready ? (detailed ? centimeterTicks(l) : rulerTicks(l,10)) : [],[ready,detailed,l]);
+  const ys = useMemo(()=>ready ? (detailed ? centimeterTicks(w) : rulerTicks(w,8)) : [],[ready,detailed,w]);
+  const precision = 28;
+  const exactLeft = c => c.x*l/100-c.lengthCm/2;
+  const exactTop = c => c.y*w/100-c.widthCm/2;
   const toggleEdge = id => update({ edges: piece.edges.includes(id) ? piece.edges.filter(e => e !== id) : [...piece.edges, id] });
   const edit = (i, patch) => update({cutouts:piece.cutouts.map((c,j)=>j===i?fitCutout({...c,...patch},l,w):c)});
   const add = (x,y) => {
@@ -35,6 +32,10 @@ function PieceDiagram({ piece, update, pending, setPending, selected, setSelecte
     update({cutouts:[...piece.cutouts,fitCutout({type:pending,x,y},l,w)]});
     setSelected(piece.cutouts.length);
     setPending(null);
+    if (detailed && viewport.current) {
+      const v=viewport.current;
+      v.scrollTo({left:Math.max(0,x*l*precision/100-v.clientWidth/2+38),top:Math.max(0,y*w*precision/100-v.clientHeight/2+36)});
+    }
   };
   const place = e => {
     if (!pending) { setSelected(null); return; }
@@ -66,12 +67,16 @@ function PieceDiagram({ piece, update, pending, setPending, selected, setSelecte
   return <div className="sm-diagram">
     <div className="sm-diagram-heading"><strong>Vue de dessus</strong><small>Schéma indicatif · cm</small></div>
     {!ready && <p className="sm-note">Indiquez les dimensions de la pièce pour placer les ouvertures.</p>}
-    <div className="sm-plan-layout sm-ruled-layout">
-      <div className="sm-plan sm-ruled-plan" style={{ aspectRatio: ratio, width: "100%", maxWidth: (340*ratio)+"px", maxHeight:"none", minHeight:0 }}>
-        <div className="sm-ruler-x" aria-hidden="true">{xs.map(v=><span key={v} style={{left:(v/l*100)+"%"}}>{format(v)}</span>)}</div>
-        <div className="sm-ruler-y" aria-hidden="true">{ys.map(v=><span key={v} style={{top:(v/w*100)+"%"}}>{format(v)}</span>)}</div>
+    {ready && <><div className="sm-view-modes"><button type="button" aria-pressed={detailed} onClick={()=>setDetailed(true)}>Détail · 1 cm</button><button type="button" aria-pressed={!detailed} onClick={()=>setDetailed(false)}>Vue entière</button></div>
+      <p className="sm-note sm-ruler-note">{detailed ? "Chaque nombre = 1 cm · demi-centimètres entre les traits. Faites défiler le plan en horizontal et en vertical." : "Vue globale · sélectionnez Détail pour lire chaque centimètre."}</p></>}
+    <div ref={viewport} className={"sm-plan-layout sm-ruled-layout"+(ready&&detailed?" sm-plan-scroll":"")}>
+      {ready&&detailed&&<><div className="sm-ruler-corner">cm</div><div className="sm-ruler-x sm-ruler-sticky-x" style={{width:l*precision}} aria-hidden="true">{xs.map(v=><span key={v} style={{left:(v/l*100)+"%"}}>{format(v)}</span>)}</div><div className="sm-ruler-y sm-ruler-sticky-y" style={{height:w*precision}} aria-hidden="true">{ys.map(v=><span key={v} style={{top:(v/w*100)+"%"}}>{format(v)}</span>)}</div></>}
+      <div className={"sm-plan sm-ruled-plan"+(ready&&detailed?" sm-plan-detailed":"")} style={ready&&detailed?{width:l*precision,height:w*precision,maxWidth:"none",maxHeight:"none",minHeight:0,flex:"none"}:{ aspectRatio: ratio, width: "100%", maxWidth: (340*ratio)+"px", maxHeight:"none", minHeight:0 }}>
+        {(!ready||!detailed)&&<><div className="sm-ruler-x" aria-hidden="true">{xs.map(v=><span key={v} style={{left:(v/l*100)+"%"}}>{format(v)}</span>)}</div>
+        <div className="sm-ruler-y" aria-hidden="true">{ys.map(v=><span key={v} style={{top:(v/w*100)+"%"}}>{format(v)}</span>)}</div></>}
         <div className={"sm-slab" + (pending&&ready ? " placing" : "")} ref={slab} onClick={place} aria-label="Zone de placement des découpes">
-          {ready && <div className="sm-ruler-grid" aria-hidden="true">{xs.slice(1,-1).map(v=><i key={"x"+v} className="vertical" style={{left:(v/l*100)+"%"}}/>)}{ys.slice(1,-1).map(v=><i key={"y"+v} className="horizontal" style={{top:(v/w*100)+"%"}}/>)}</div>}
+          {ready && detailed && <div className="sm-ruler-grid sm-centimeter-grid" aria-hidden="true" />}
+          {ready && !detailed && <div className="sm-ruler-grid" aria-hidden="true">{xs.slice(1,-1).map(v=><i key={"x"+v} className="vertical" style={{left:(v/l*100)+"%"}}/>)}{ys.slice(1,-1).map(v=><i key={"y"+v} className="horizontal" style={{top:(v/w*100)+"%"}}/>)}</div>}
           {ready && piece.cutouts.map((raw,i) => {
             const c=fitCutout(raw,l,w), isSelected=selected===i;
             return <div key={i} className={"sm-cut-shape "+c.type+(isSelected?" selected":"")} style={{left:c.x+"%",top:c.y+"%",width:c.lengthCm/l*100+"%",height:c.widthCm/w*100+"%"}} onClick={e=>e.stopPropagation()}>
@@ -80,9 +85,10 @@ function PieceDiagram({ piece, update, pending, setPending, selected, setSelecte
             </div>;
           })}
         </div>
-        {piece.finishEnabled && !pending && EDGES.map(e => <button type="button" key={e.id} className={"sm-edge " + e.id + (piece.edges.includes(e.id) ? " selected" : "")} onClick={() => toggleEdge(e.id)} aria-label={"Finition – " + e.name} aria-pressed={piece.edges.includes(e.id)}><span>{piece.edges.includes(e.id) ? "✓" : "+"}</span></button>)}
+        {piece.finishEnabled && !pending && !detailed && EDGES.map(e => <button type="button" key={e.id} className={"sm-edge " + e.id + (piece.edges.includes(e.id) ? " selected" : "")} onClick={() => toggleEdge(e.id)} aria-label={"Finition – " + e.name} aria-pressed={piece.edges.includes(e.id)}><span>{piece.edges.includes(e.id) ? "✓" : "+"}</span></button>)}
       </div>
     </div>
+    {active && ready && <p className="sm-note sm-cut-offset">Bord de l’ouverture : {format(exactLeft(active))} cm depuis la gauche · {format(exactTop(active))} cm depuis le haut.</p>}
     {active && ready && <div className="sm-size-controls"><strong>{cutName(active.type)} {selected+1} · {format(active.lengthCm)} × {format(active.widthCm)} cm</strong><div><button type="button" aria-label="Réduire la découpe" onClick={()=>scale(0.9)}>−</button><button type="button" aria-label="Agrandir la découpe" onClick={()=>scale(1.1)}>+</button></div></div>}
     {piece.finishEnabled && <div className="sm-edge-buttons">{EDGES.map(e => <button key={e.id} type="button" onClick={() => toggleEdge(e.id)} aria-pressed={piece.edges.includes(e.id)}>{piece.edges.includes(e.id) ? "✓ " : ""}{e.name}</button>)}</div>}
     {pending && piece.cutoutsEnabled && <p className="sm-placement">Cliquez sur la pièce pour placer : <strong>{cutName(pending)}</strong>. <button type="button" disabled={!ready} onClick={()=>add(50,50)}>Placer au centre</button><button type="button" onClick={() => setPending(null)}>Annuler</button></p>}
@@ -106,9 +112,9 @@ function PieceCard({ piece, result, index, update, remove }) {
       {piece.finishEnabled && <div className="sm-option-body">
         <p>Sélectionnez les chants et choisissez leur profil.</p>
         <div className="sm-finishes">{FINISHES.map(f => <button type="button" key={f.id} aria-pressed={piece.finishType === f.id} onClick={() => update({finishType:f.id})}>
-          <FinishProfile type={f.id}/><strong>{f.name}</strong><small>{f.price} DH/ml</small>
+          <FinishProfile type={f.id}/><strong>{f.name}</strong>{f.id==="normal" && <small>Épaisseur 2 cm</small>}<small>{f.price} DH/ml</small>
         </button>)}</div>
-        <small className="sm-note">Profils illustratifs, à confirmer avec l'atelier.</small>
+        <small className="sm-note">Photos illustratives des finitions, à confirmer avec l'atelier.</small>
         {result.finishingLength > 0 && <p className="sm-inline-price">{format(result.finishingLength)} ml · {money(result.finishingTotal)}</p>}
       </div>}
       <label className="sm-switch"><input type="checkbox" checked={piece.cutoutsEnabled} onChange={e => { update({cutoutsEnabled:e.target.checked}); setPending(null); }} /><span>Découpes techniques</span><small>Facultatif</small></label>
@@ -125,8 +131,10 @@ function PieceCard({ piece, result, index, update, remove }) {
           {c.type==="faucet" ? <label>Diamètre (cm)<input type="number" min="0.1" step="0.1" max={Math.min(l,w)||0} value={Number((c.lengthCm||0).toFixed(2))} onFocus={()=>setSelected(i)} onChange={e=>changeCutout(i,{lengthCm:Number(e.target.value),widthCm:Number(e.target.value)})}/></label> : <>
           <label>Longueur découpe (cm)<input type="number" min="0.1" step="0.1" max={l||0} value={Number((c.lengthCm||0).toFixed(2))} onFocus={()=>setSelected(i)} onChange={e=>changeCutout(i,{lengthCm:Number(e.target.value)})}/></label>
           <label>Largeur découpe (cm)<input type="number" min="0.1" step="0.1" max={w||0} value={Number((c.widthCm||0).toFixed(2))} onFocus={()=>setSelected(i)} onChange={e=>changeCutout(i,{widthCm:Number(e.target.value)})}/></label></>}
-          <label>Centre depuis la gauche (cm)<input type="number" min="0" step="0.1" max={l||0} value={Number((c.x*(l||0)/100).toFixed(2))} onFocus={()=>setSelected(i)} onChange={e => changeCutout(i,{x:bound(Number(e.target.value)*100/(l||1))})} /></label>
-          <label>Centre depuis le haut (cm)<input type="number" min="0" step="0.1" max={w||0} value={Number((c.y*(w||0)/100).toFixed(2))} onFocus={()=>setSelected(i)} onChange={e => changeCutout(i,{y:bound(Number(e.target.value)*100/(w||1))})} /></label>
+          <label>Bord gauche de l’ouverture (cm)<input type="number" min="0" step="0.5" max={Math.max(0,l-c.lengthCm)} value={Number(Math.max(0,c.x*l/100-c.lengthCm/2).toFixed(2))} onFocus={()=>setSelected(i)} onChange={e=>changeCutout(i,{x:bound((Number(e.target.value)+c.lengthCm/2)*100/(l||1))})}/></label>
+          <label>Bord haut de l’ouverture (cm)<input type="number" min="0" step="0.5" max={Math.max(0,w-c.widthCm)} value={Number(Math.max(0,c.y*w/100-c.widthCm/2).toFixed(2))} onFocus={()=>setSelected(i)} onChange={e=>changeCutout(i,{y:bound((Number(e.target.value)+c.widthCm/2)*100/(w||1))})}/></label>
+          <label>Centre depuis la gauche (cm)<input type="number" min="0" step="any" max={l||0} value={Number((c.x*(l||0)/100).toFixed(2))} onFocus={()=>setSelected(i)} onChange={e => changeCutout(i,{x:bound(Number(e.target.value)*100/(l||1))})} /></label>
+          <label>Centre depuis le haut (cm)<input type="number" min="0" step="any" max={w||0} value={Number((c.y*(w||0)/100).toFixed(2))} onFocus={()=>setSelected(i)} onChange={e => changeCutout(i,{y:bound(Number(e.target.value)*100/(w||1))})} /></label>
         </div>
       </div>)}
       {piece.cutoutsEnabled && piece.cutouts.length > 0 && <small className="sm-note">Dimensions et positions indicatives (centre de la découpe), à valider avec les gabarits des appareils et l’atelier. Identiques pour chaque exemplaire de cette pièce.</small>}

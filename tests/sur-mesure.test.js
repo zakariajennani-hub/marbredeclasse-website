@@ -93,3 +93,16 @@ test("resizing and dragging fit actual cutout geometry, conserve price, and pres
   const fo=buildSurMesureOrder("white",[p({length:100,width:60,cutoutsEnabled:true,cutouts:[f]})],false);
   assert.match(buildWhatsAppMessage({order:fo,client:{},quoteId:"test"}),/Ø 4 cm/);
 });
+
+test("precision ruler labels each centimeter and exact fractional endpoint",async()=>{
+  const {centimeterTicks}=await import("../lib/surMesure.js");
+  assert.deepEqual(centimeterTicks(4.5),[0,1,2,3,4,4.5]);
+  assert.equal(centimeterTicks(100).length,101);
+  assert.equal(centimeterTicks(60)[45],45);
+  assert.deepEqual(centimeterTicks(""),[]);
+});
+test("only three current finish options; legacy requests remain readable",async()=>{
+  const {getFinish}=await import("../lib/surMesure.js");
+  assert.deepEqual(FINISHES.map(f=>[f.id,f.price]),[["45",50],["rounded",40],["normal",30]]);
+  assert.equal(getFinish("recessed").price,50);
+});
