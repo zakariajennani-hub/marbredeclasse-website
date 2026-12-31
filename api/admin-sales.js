@@ -509,6 +509,8 @@ export default async function handler(req,res) {
       if(!CRM_STATUS.includes(status))return bad(res,"Statut invalide");
       if(old.crm_do_not_contact===true && status!=="demande_contestee")
         return bad(res,"Ce numéro est sur la liste de non-contact. Ne le réactivez pas depuis cette fiche.",409);
+      if(old.crm_status==="demande_non_verifiee" && !["demande_non_verifiee","demande_contestee"].includes(status) && !old.whatsapp_confirmed_at)
+        return bad(res,"Attendez la confirmation du client sur WhatsApp avant toute attribution ou appel.",409);
       if(status==="demande_contestee" && actor.role!=="manager")
         return bad(res,"Seul le directeur peut enregistrer une demande contestée.",403);
       if(status==="demande_non_verifiee" && actor.role!=="manager")
