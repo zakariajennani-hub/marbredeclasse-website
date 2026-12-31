@@ -5,6 +5,7 @@ import SalesAlerts from "./SalesAlerts";
 import SalesFollowUpQueue from "../components/SalesFollowUpQueue";
 import DirectSaleForm from "../components/DirectSaleForm";
 import SalesChannelSummary from "../components/SalesChannelSummary";
+import FaridaSalesProgress from "../components/FaridaSalesProgress";
 import { MOROCCO_CITIES, CRM_PRODUCTS } from "../data/moroccoCities";
 import "./AdminSalesPage.css";
 
@@ -387,6 +388,7 @@ export default function AdminSalesPage(){
     {notice&&<div role="status" className="sales-notice">{notice}</div>}
     <DirectSaleForm request={request} productSuggestions={CRM_PRODUCTS}
       onSaved={async()=>{await Promise.all([fetchOrders(),fetchMetrics()]);setSalesRevision(v=>v+1);}}/>
+    <FaridaSalesProgress request={request}/>
     <SalesFollowUpQueue
       orders={orders} request={request}
       refresh={()=>Promise.all([fetchOrders(),fetchMetrics()])}
@@ -487,8 +489,8 @@ export default function AdminSalesPage(){
     <SalesAlerts headers={headers} role={role}/>
     <div className="sales-performance">
       {metrics.map(m=><article key={m.slot}>
-        <strong>{m.name}</strong><small>CA du mois</small><b>{money(m.totals.monthly)}</b>
-        <small>Depuis le {m.work_start_date||"début du mois"} : {money(m.totals.since_start)}</small>
+        <strong>{m.name}</strong><small>{m.cycle_start?"CA du cycle 18→17":"CA du mois"}</small><b>{money(m.totals.monthly)}</b>
+        <small>{m.cycle_start?"Cycle du "+m.cycle_start+" au "+m.cycle_end:"Depuis le "+(m.work_start_date||"début du mois")}: {m.cycle_start?money(m.totals.monthly):money(m.totals.since_start)}</small>
         <small>Période sélectionnée : {money(m.totals.filtered)}</small>
         <small>Commandes attribuées sur la période : <strong>{m.assignedInPeriod}</strong></small>
         <div className="sales-goal"><span>Objectif mensuel : {money(m.monthly_target)}</span>{m.progress!==null&&<span>{m.progress}%</span>}</div>
