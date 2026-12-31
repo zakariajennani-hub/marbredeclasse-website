@@ -29,7 +29,7 @@ export default function SalesChannelSummary({request,from,to,revision=0}){
     <div className="scs-head">
       <div><small>ANALYSE COMMERCIALE</small><h2>Répartition des ventes par origine</h2>
         <p>Uniquement les ventes réellement enregistrées (Vendue), pas les demandes ni les devis.</p></div>
-      {result&&<span className="scs-range">Du {result.from} au {result.to}</span>}
+      {result&&<span className="scs-range">{result.from==="2000-01-01"?"Toutes les ventes enregistrées":"Du "+result.from+" au "+result.to}</span>}
     </div>
     <div className="scs-cards">
       {KINDS.map(kind=><article key={kind.key} className={"scs-card scs-"+kind.key}>
@@ -40,6 +40,13 @@ export default function SalesChannelSummary({request,from,to,revision=0}){
         <p>{kind.note}</p>
       </article>)}
     </div>
+    {result&&Object.values(result.directSources||{}).some(x=>x.count>0)&&<div className="scs-direct-breakdown">
+      <strong>Détail des ventes directes</strong>
+      <div>{[
+        ["showroom","Showroom"],["recommandation","Recommandation"],
+        ["telephone","Appel téléphonique"],["autre","Autre"]
+      ].map(([key,name])=><span key={key}>{name} : <b>{result.directSources[key]?.count||0}</b> · {money(result.directSources[key]?.amount)}</span>)}</div>
+    </div>}
     {result&&<div className="scs-total"><span>Total des ventes CRM</span>
       <strong>{result.totalSales} ventes · {money(result.totalAmount)}</strong></div>}
     {loading&&!result&&<p>Chargement des ventes…</p>}
