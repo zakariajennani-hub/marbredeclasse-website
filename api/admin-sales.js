@@ -536,7 +536,7 @@ export default async function handler(req,res) {
         // Quick status updates must preserve existing historical notes unchanged.
         crm_note:status==="demande_contestee"
           ? [note===undefined?old.crm_note:cleanText(note,900),"Le destinataire indique ne pas être à l'origine de cette demande. NE PAS RECONTACTER."]
-              .filter(Boolean).join("\\n").slice(0,1500)
+              .filter(Boolean).join("\n").slice(0,1500)
           : note===undefined?old.crm_note:(cleanText(note,1500)||null),
       };
       if(status==="demande_contestee") {
