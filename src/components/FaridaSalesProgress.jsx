@@ -123,7 +123,9 @@ export default function FaridaSalesProgress({request,onOpenSales,onPeriodChange,
       {from==="2026-11-17"&&to==="2026-12-16"&&<details className="fsp-previous" open>
         <summary>📁 Cycle historique : 17 nov. – 16 déc. 2026</summary>
         <p><strong>{data.historical.recorded_sales} ventes historiques</strong> enregistrées séparément.</p>
-        {data.historical.manager_attested_goal_met&&<p>✅ Le directeur a confirmé l'atteinte de l'objectif précédent de {money(100000)}. Prime à valider selon les règles de l'entreprise.</p>}
+        {data.historical.verified_revenue_amount!==null&&data.historical.verified_revenue_amount!==undefined&&
+          <p>Chiffre d'affaires historique confirmé : <strong>{money(data.historical.verified_revenue_amount)}</strong>.</p>}
+        {data.historical.manager_attested_goal_met&&<p>✅ Objectif précédent de {money(100000)} atteint. Prime à valider selon les règles de l'entreprise.</p>}
         {data.historical.amounts_pending>0&&<p>Montants individuels à compléter : {data.historical.amounts_pending}. Aucun montant estimé n'a été ajouté au CA.</p>}
       </details>}
     </>}
