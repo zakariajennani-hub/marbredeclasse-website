@@ -3,6 +3,7 @@ import { syncGoogleOfflineSale, googleOfflineSaleEligibility } from "../lib/goog
 import { uploadMetaPurchase, uploadGoogleAdsOfflineConversion } from "./update-quote-sale.js";
 import {queueCrmPush} from "../lib/crmPush.js";
 import {classifySaleOrigin} from "../lib/crmSalesOrigin.js";
+import {moroccoBusinessDay,moroccoDateOf,salesCycleForToday,saleCycleStart} from "../lib/crmSalesCycles.js";
 import {resolveOfferImage,offerPageUrl} from "../lib/telegramOfferMedia.js";
 import {enrichCrmAdNames} from "../lib/crmAdAttribution.js";
 import {parseShopOrder} from "./telegram-shop-webhook.js";
@@ -55,6 +56,7 @@ function safeQuote(q) {
     /^(google|google_ads|googleads|gads|adwords|youtube)$/.test(internal.utm_source||"")?"google":null;
   return {id:q.id,name:q.client_name||q.name,phone:q.phone,city:q.city||q.area,product_name:q.product_name,
     total_price:q.total_price,crm_source:q.crm_source||"site",crm_source_detail:q.crm_source_detail,crm_sale_origin:q.crm_sale_origin||null,
+    crm_sales_cycle_start:q.crm_sales_cycle_start||null,crm_historical_sale:q.crm_historical_sale===true,
     crm_status:q.crm_status||"nouveau",status:q.status,assigned_to:q.assigned_to,
     crm_follow_up_date:q.crm_follow_up_date,crm_rejection_reason:q.crm_rejection_reason,crm_rejection_other:q.crm_rejection_other,
     crm_note:q.crm_note,created_at:q.created_at,crm_assigned_at:q.crm_assigned_at,
@@ -83,14 +85,16 @@ function safeQuote(q) {
 async function metrics(actor,from,to) {
   const {data:staff,error:sError}=await db.from("whatsapp_staff").select("slot,display_name,work_start_date,monthly_target,active");
   if(sError)throw sError;
-  const {data:quotes,error:qError}=await db.from("quote_requests").select("id,assigned_to,status,converted_to_sale,sale_amount,sale_date,created_at,crm_assigned_at").not("assigned_to","is",null).limit(10000);
+  const {data:quotes,error:qError}=await db.from("quote_requests").select("id,assigned_to,status,converted_to_sale,sale_amount,sale_date,created_at,crm_assigned_at,crm_sales_cycle_start,crm_historical_sale").not("assigned_to","is",null).limit(10000);
   if(qError)throw qError;
   const {data:waSales,error:wError}=await db.from("whatsapp_conversations").select("wa_id,assigned_to,crm_status,sale_amount,crm_sold_at,related_quote_id,crm_assigned_at").not("assigned_to","is",null).limit(10000);
   if(wError)throw wError;
-  const first=new Date();const monthStart=`${first.getFullYear()}-${String(first.getMonth()+1).padStart(2,"0")}-01`;
+  const first=new Date();const calendarMonthStart=`${first.getFullYear()}-${String(first.getMonth()+1).padStart(2,"0")}-01`;
+  const activeCycle=salesCycleForToday();
   const allowed=actor.role==="manager"?STAFF_SLOTS:[actor.role];
   return allowed.map(slot=>{
     const settings=(staff||[]).find(x=>x.slot===slot);
+    const monthStart=slot==="vendeuse_1"?activeCycle.start:calendarMonthStart;
     const start=settings?.work_start_date||monthStart;
     const goal=Number(settings?.monthly_target ?? 100000);
     const selectedFrom=from||start;
@@ -98,14 +102,16 @@ async function metrics(actor,from,to) {
     const periods=[{name:"monthly",from:monthStart,to:selectedTo},{name:"since_start",from:start,to:selectedTo},{name:"filtered",from:selectedFrom,to:selectedTo}];
     const totals={};
     for(const period of periods) {
-      const matchDate=d=>d && String(d).slice(0,10)>=period.from && String(d).slice(0,10)<=period.to;
+      const matchDate=d=>d && moroccoDateOf(d)>=period.from && moroccoDateOf(d)<=period.to;
       const fromQuotes=(quotes||[]).filter(q=>q.assigned_to===slot&&q.converted_to_sale===true&&matchDate(q.sale_date)).reduce((a,q)=>a+Number(q.sale_amount||0),0);
       const fromChat=(waSales||[]).filter(q=>q.assigned_to===slot&&q.crm_status==="vendue"&&!q.related_quote_id&&matchDate(q.crm_sold_at)).reduce((a,q)=>a+Number(q.sale_amount||0),0);
       totals[period.name]=Math.round((fromQuotes+fromChat)*100)/100;
     }
     const assignedInPeriod=(quotes||[]).filter(q=>q.assigned_to===slot&&q.crm_assigned_at&&String(q.crm_assigned_at).slice(0,10)>=selectedFrom&&String(q.crm_assigned_at).slice(0,10)<=selectedTo).length
       +(waSales||[]).filter(q=>q.assigned_to===slot&&!q.related_quote_id&&q.crm_assigned_at&&String(q.crm_assigned_at).slice(0,10)>=selectedFrom&&String(q.crm_assigned_at).slice(0,10)<=selectedTo).length;
-    return {slot,name:settings?.display_name||slot,work_start_date:settings?.work_start_date||null,monthly_target:goal,totals,assignedInPeriod,progress:goal>0?Math.round(totals.monthly/goal*100):null};
+    return {slot,name:settings?.display_name||slot,work_start_date:settings?.work_start_date||null,monthly_target:goal,totals,assignedInPeriod,
+      cycle_start:slot==="vendeuse_1"?activeCycle.start:null,cycle_end:slot==="vendeuse_1"?activeCycle.end:null,
+      progress:goal>0?Math.round(totals.monthly/goal*100):null};
   });
 }
 export default async function handler(req,res) {
@@ -118,11 +124,56 @@ export default async function handler(req,res) {
       const {id,from,to,action,date_basis:dateBasis}=req.query||{};
       if((from && !validDay(from))||(to && !validDay(to))||(from&&to&&from>to))return bad(res,"Période invalide");
       if(action==="metrics")return res.status(200).json({success:true,metrics:await metrics(actor,from,to)});
+      if(action==="farida_progress") {
+        if(actor.role!=="manager"&&actor.role!=="vendeuse_1")return bad(res,"Accès refusé",403);
+        const cycle=salesCycleForToday();
+        const {data:staff,error:staffError}=await db.from("whatsapp_staff").select("monthly_target,display_name")
+          .eq("slot","vendeuse_1").single();
+        if(staffError)throw staffError;
+        const {data:quotes,error:salesError}=await db.from("quote_requests")
+          .select("id,crm_sales_cycle_start,crm_historical_sale,sale_date,sale_amount,converted_to_sale,assigned_to")
+          .eq("assigned_to","vendeuse_1").eq("converted_to_sale",true).limit(10000);
+        if(salesError)throw salesError;
+        const current=(quotes||[]).filter(q=>saleCycleStart(q)===cycle.start&&
+          q.sale_amount!==null&&Number(q.sale_amount)>0);
+        const revenue=Math.round(current.reduce((sum,q)=>sum+Number(q.sale_amount),0)*100)/100;
+        const target=Number(staff.monthly_target||100000);
+        const dailyTotals={};
+        for(const q of current){
+          if(!q.sale_date)continue;
+          const date=moroccoDateOf(q.sale_date);
+          dailyTotals[date]=(dailyTotals[date]||0)+Number(q.sale_amount);
+        }
+        const today=moroccoBusinessDay();
+        const trend=[];
+        let running=0;
+        let cursor=new Date(cycle.start+"T12:00:00Z");
+        for(let n=0;n<40;n++){
+          const date=cursor.toISOString().slice(0,10);
+          if(date>today||date>cycle.end)break;
+          running+=dailyTotals[date]||0;
+          trend.push({date,amount:Math.round(running*100)/100});
+          cursor=new Date(cursor.getTime()+86400000);
+        }
+        const {data:oldRecord,error:attestError}=await db.from("crm_sales_cycle_attestations")
+          .select("period_start,period_end,target_amount,manager_attested_goal_met,verified_revenue_amount")
+          .eq("staff_slot","vendeuse_1").eq("period_start","2026-11-17").maybeSingle();
+        if(attestError)throw attestError;
+        const historical=(quotes||[]).filter(q=>q.crm_historical_sale===true&&
+          saleCycleStart(q)==="2026-11-17");
+        return res.status(200).json({success:true,cycle,target,revenue,sales_count:current.length,
+          percent:target>0?Math.round(revenue/target*10000)/100:0,
+          remaining:Math.max(0,Math.round((target-revenue)*100)/100),
+          daily:trend,historical:{period_start:"2026-11-17",period_end:"2026-12-17",
+            recorded_sales:historical.length,amounts_pending:historical.filter(q=>q.sale_amount===null).length,
+            manager_attested_goal_met:Boolean(oldRecord?.manager_attested_goal_met),
+            verified_revenue_amount:oldRecord?.verified_revenue_amount}};
+      }
       if(action==="sales_channels") {
         const fromDay=from||"2000-01-01",toDay=to||timezoneDay();
         let sales=db.from("quote_requests").select(
           "id,crm_sale_origin,crm_source,crm_ad_source,crm_ad_campaign,crm_ad_id,crm_ad_support,utm_source,utm_medium,gclid,gbraid,wbraid,fbclid,fbc,converted_to_sale,sale_amount,sale_date,assigned_to"
-        ).eq("converted_to_sale",true)
+        ).eq("converted_to_sale",true).not("sale_amount","is",null)
           .gte("sale_date",fromDay+"T00:00:00").lte("sale_date",toDay+"T23:59:59.999").limit(10000);
         if(actor.role!=="manager")sales=sales.eq("assigned_to",actor.role);
         const {data,error}=await sales;
@@ -342,7 +393,7 @@ export default async function handler(req,res) {
         total_price:Number(amount),sale_amount:Number(amount),sale_date:now,
         converted_to_sale:true,status:"sold",crm_status:"vendue",crm_status_updated_at:now,
         crm_source:source,crm_source_detail:cleanText(source_detail,200)||null,
-        crm_sale_origin:"direct",crm_direct_sale_key:key,
+        crm_sale_origin:"direct",crm_sales_cycle_start:salesCycleForToday().start,crm_direct_sale_key:key,
         crm_note:extra||null,description:extra||null,
         crm_created_by:"direct_sale:"+String(actor.role),marketing_consent:false,
         assigned_to:owner,crm_assigned_at:now,crm_assigned_by:actor.label||actor.role};
@@ -444,6 +495,7 @@ export default async function handler(req,res) {
       if(status==="vendue") {
         patch.status="sold";patch.converted_to_sale=true;patch.sale_amount=Number(amount);patch.sale_date=old.sale_date||now;
         patch.crm_sale_origin=classifySaleOrigin(old);
+        patch.crm_sales_cycle_start=old.crm_sales_cycle_start||salesCycleForToday().start;
       } else if(old.converted_to_sale) {
         // Never silently erase a recorded sale. Manager correction requires a separate audited workflow.
         if(status!=="vendue")return bad(res,"Vente déjà enregistrée. Corrigez-la uniquement avec le directeur.",409);
