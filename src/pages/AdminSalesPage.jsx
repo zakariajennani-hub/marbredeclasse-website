@@ -111,7 +111,7 @@ export default function AdminSalesPage(){
     return data;
   },[headers]);
   const quickNormalizedPhone=searchablePhone(quickPhone);
-  const quickPhoneValid=/^0[67]\\d{8}$/.test(quickNormalizedPhone);
+  const quickPhoneValid=/^0[67]\d{8}$/.test(quickNormalizedPhone);
   const quickOrder=quickMatches.find(q=>String(q.id)===quickSelectedId)||null;
   useEffect(()=>{
     if(!logged||!quickPhoneValid){
