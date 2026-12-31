@@ -1,4 +1,4 @@
-import {useEffect,useMemo,useState} from "react";
+import {useEffect,useMemo,useRef,useState} from "react";
 import "./SalesFollowUpQueue.css";
 import {salesCycleForToday} from "../../lib/crmSalesCycles.js";
 
@@ -56,6 +56,7 @@ export default function SalesFollowUpQueue({orders,request,refresh,canEdit,staff
   const [feedback,setFeedback]=useState("");
   const [error,setError]=useState("");
   const [localUpdates,setLocalUpdates]=useState({});
+  const rootRef=useRef(null);
 
   const enriched=useMemo(()=>orders.map(q=>localUpdates[q.id]?
     {...q,...localUpdates[q.id]}:q),[orders,localUpdates]);
@@ -110,6 +111,7 @@ export default function SalesFollowUpQueue({orders,request,refresh,canEdit,staff
     setFrom(externalFilter.from||CURRENT_CYCLE.start);
     setTo(externalFilter.to||CURRENT_CYCLE.end);
     setSelected(null);setLimit(30);setFeedback("");
+    requestAnimationFrame(()=>rootRef.current?.scrollIntoView({behavior:"smooth",block:"start"}));
   },[externalFilter?.key]);
   const chooseOrder=id=>{
     setSelected(id);setError("");setFeedback("");
@@ -157,7 +159,7 @@ export default function SalesFollowUpQueue({orders,request,refresh,canEdit,staff
     }catch(ex){setError(ex.message||"Impossible d'enregistrer le statut.");}
     finally{setSaving(false);}
   };
-  return <section className="sfq" aria-label="Suivi simplifié des commandes">
+  return <section ref={rootRef} className="sfq" aria-label="Suivi simplifié des commandes">
     <header className="sfq-header sfq-header-compact">
       <h2>📋 {view==="pending"?"Commandes à traiter":view==="all"?"Toutes les commandes":LABELS[view]||"Commandes"} <span>({sorted.length})</span></h2>
     </header>
