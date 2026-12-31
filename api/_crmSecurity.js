@@ -1,7 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
 export const crmDb=createClient(process.env.SUPABASE_URL,process.env.SUPABASE_SERVICE_ROLE_KEY);
 export const STAFF_SLOTS=["vendeuse_1","vendeuse_2","vendeuse_3","vendeuse_4"];
-export const CRM_STATUS=["nouveau","interesse","pas_interesse","a_rappeler","pas_reponse","reportee","confirmee","vendue","annulee","commande_faute","doublon","en_attente","en_production","livree"];
+export const CRM_STATUS=["demande_non_verifiee","demande_contestee","nouveau","interesse","pas_interesse","a_rappeler","pas_reponse","reportee","confirmee","vendue","annulee","commande_faute","doublon","en_attente","en_production","livree"];
 export const REJECTION_REASONS=["prix","livraison","couleur","personnalisation","autre"];
 export const LEAD_SOURCES=["site","recommandation","instagram_story","instagram_dm","whatsapp","telephone","showroom","autre","telegram"];
 export const normalizePhone=(value)=>{
