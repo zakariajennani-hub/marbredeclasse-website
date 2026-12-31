@@ -621,7 +621,7 @@ export default function AdminSalesPage(){
           <div className="sales-detail-heading">
             <h2>Commande #{chosen.id}</h2>
             <strong>{chosen.name}</strong>
-            <p><a href={"tel:+"+String(chosen.phone||"").replace(/\D/g,"")}>{chosen.phone}</a> · {chosen.city||"Ville à confirmer"}</p>
+            <p>{chosen.crm_do_not_contact?<span>{chosen.phone}</span>:<a href={"tel:+"+String(chosen.phone||"").replace(/\D/g,"")}>{chosen.phone}</a>} · {chosen.city||"Ville à confirmer"}</p>
             <p>{chosen.product_name}</p>
             {chosen.crm_status==="demande_non_verifiee"&&<p className="sales-info">⏳ Demande non vérifiée : attendre la confirmation du client sur WhatsApp avant tout appel commercial.</p>}
             {chosen.whatsapp_confirmed_at&&<p className="sales-info">✓ Le client a confirmé sa demande sur WhatsApp le {new Date(chosen.whatsapp_confirmed_at).toLocaleString("fr-FR")}.</p>}
