@@ -459,7 +459,7 @@ export default function AdminSalesPage(){
           <label>Nouveau statut
             <select required value={quickStatus} onChange={e=>{setQuickStatus(e.target.value);setQuickError("");setQuickDone("");}}>
               <option value="">Choisir le statut</option>
-              {STATUS.filter(([value])=>isManager||!["demande_non_verifiee","demande_contestee"].includes(value)).map(([value,name])=><option key={value} value={value}>{name}</option>)}
+              {STATUS.filter(([value])=>!["demande_non_verifiee","demande_contestee"].includes(value)||(isManager&&originSite(quickOrder)==="com")).map(([value,name])=><option key={value} value={value}>{name}</option>)}
             </select>
           </label>
           {quickStatus==="vendue"&&<label>Montant réellement vendu (DH)
