@@ -89,22 +89,22 @@ async function metrics(actor,from,to) {
   if(qError)throw qError;
   const {data:waSales,error:wError}=await db.from("whatsapp_conversations").select("wa_id,assigned_to,crm_status,sale_amount,crm_sold_at,related_quote_id,crm_assigned_at").not("assigned_to","is",null).limit(10000);
   if(wError)throw wError;
-  const first=new Date();const calendarMonthStart=`${first.getFullYear()}-${String(first.getMonth()+1).padStart(2,"0")}-01`;
   const activeCycle=salesCycleForToday();
+  const businessToday=moroccoBusinessDay();
   const allowed=actor.role==="manager"?STAFF_SLOTS:[actor.role];
   return allowed.map(slot=>{
     const settings=(staff||[]).find(x=>x.slot===slot);
-    const monthStart=slot==="vendeuse_1"?activeCycle.start:calendarMonthStart;
+    const monthStart=activeCycle.start;
     const start=settings?.work_start_date||monthStart;
     const goal=Number(settings?.monthly_target ?? 100000);
     const selectedFrom=from||start;
-    const selectedTo=to||new Date().toISOString().slice(0,10);
-    const periods=[{name:"monthly",from:monthStart,to:selectedTo},{name:"since_start",from:start,to:selectedTo},{name:"filtered",from:selectedFrom,to:selectedTo}];
+    const selectedTo=to||businessToday;
+    const periods=[{name:"monthly",from:monthStart,to:activeCycle.end},{name:"since_start",from:start,to:selectedTo},{name:"filtered",from:selectedFrom,to:selectedTo}];
     const totals={};
     for(const period of periods) {
       const matchDate=d=>d && moroccoDateOf(d)>=period.from && moroccoDateOf(d)<=period.to;
       const fromQuotes=(quotes||[]).filter(q=>q.assigned_to===slot&&q.converted_to_sale===true&&q.sale_amount!==null&&
-        (period.name==="monthly"&&slot==="vendeuse_1"?saleCycleStart(q)===activeCycle.start:matchDate(q.sale_date))
+        (period.name==="monthly"?saleCycleStart(q)===activeCycle.start:matchDate(q.sale_date))
       ).reduce((a,q)=>a+Number(q.sale_amount||0),0);
       const fromChat=(waSales||[]).filter(q=>q.assigned_to===slot&&q.crm_status==="vendue"&&!q.related_quote_id&&matchDate(q.crm_sold_at)).reduce((a,q)=>a+Number(q.sale_amount||0),0);
       totals[period.name]=Math.round((fromQuotes+fromChat)*100)/100;
@@ -112,7 +112,7 @@ async function metrics(actor,from,to) {
     const assignedInPeriod=(quotes||[]).filter(q=>q.assigned_to===slot&&q.crm_assigned_at&&String(q.crm_assigned_at).slice(0,10)>=selectedFrom&&String(q.crm_assigned_at).slice(0,10)<=selectedTo).length
       +(waSales||[]).filter(q=>q.assigned_to===slot&&!q.related_quote_id&&q.crm_assigned_at&&String(q.crm_assigned_at).slice(0,10)>=selectedFrom&&String(q.crm_assigned_at).slice(0,10)<=selectedTo).length;
     return {slot,name:settings?.display_name||slot,work_start_date:settings?.work_start_date||null,monthly_target:goal,totals,assignedInPeriod,
-      cycle_start:slot==="vendeuse_1"?activeCycle.start:null,cycle_end:slot==="vendeuse_1"?activeCycle.end:null,
+      cycle_start:activeCycle.start,cycle_end:activeCycle.end,
       progress:goal>0?Math.round(totals.monthly/goal*100):null};
   });
 }
@@ -131,9 +131,8 @@ export default async function handler(req,res) {
         const currentCycle=salesCycleForToday();
         const selectedStart=from||currentCycle.start;
         const selectedEnd=to||currentCycle.end;
-        const isStandardCycle=(selectedStart==="2026-11-17"&&selectedEnd==="2026-12-17")||
-          (/^\d{4}-\d{2}-18$/.test(selectedStart)&&
-           new Date(Date.UTC(Number(selectedStart.slice(0,4)),Number(selectedStart.slice(5,7)),17)).toISOString().slice(0,10)===selectedEnd);
+        const isCommercialCycle=selectedStart.slice(-3)==="-17"&&
+          new Date(Date.UTC(Number(selectedStart.slice(0,4)),Number(selectedStart.slice(5,7)),16)).toISOString().slice(0,10)===selectedEnd;
         const cycle={start:selectedStart,end:selectedEnd};
         const {data:staff,error:staffError}=await db.from("whatsapp_staff").select("monthly_target,display_name")
           .eq("slot","vendeuse_1").single();
@@ -144,7 +143,7 @@ export default async function handler(req,res) {
         if(salesError)throw salesError;
         const current=(quotes||[]).filter(q=>{
           if(q.sale_amount===null||Number(q.sale_amount)<=0)return false;
-          if(isStandardCycle)return saleCycleStart(q)===cycle.start;
+          if(isCommercialCycle)return saleCycleStart(q)===cycle.start;
           if(!q.sale_date)return false;
           const saleDay=moroccoDateOf(q.sale_date);
           return saleDay>=cycle.start&&saleDay<=cycle.end;
