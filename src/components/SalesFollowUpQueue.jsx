@@ -39,7 +39,7 @@ const priority=q=>q.crm_status==="nouveau"?0:q.crm_status==="a_rappeler"||
 
 export default function SalesFollowUpQueue({orders,request,refresh,canEdit,staffName="FARIDA"}){
   const [term,setTerm]=useState("");
-  const [view,setView]=useState("pending");
+  const [view,setView]=useState("all");
   const [limit,setLimit]=useState(30);
   const [selected,setSelected]=useState(null);
   const [status,setStatus]=useState("");
@@ -168,7 +168,7 @@ export default function SalesFollowUpQueue({orders,request,refresh,canEdit,staff
             </div>
             <div className="sfq-actions">
               {phone?<a className="sfq-wa" href={"https://wa.me/"+phone}
-                target="_blank" rel="noopener noreferrer"
+                target="_blank" rel="noopener noreferrer" onClick={()=>chooseOrder(q.id)}
                 aria-label={"Ouvrir WhatsApp pour "+(q.name||"client")}>
                 <span aria-hidden="true">◉</span> WhatsApp
               </a>:<span className="sfq-unavailable">Numéro invalide</span>}
@@ -183,7 +183,7 @@ export default function SalesFollowUpQueue({orders,request,refresh,canEdit,staff
         {sorted.length>limit&&<button type="button" className="sfq-more"
           onClick={()=>setLimit(n=>n+30)}>Afficher 30 autres ({sorted.length-limit} restantes)</button>}
       </div>
-      <div className="sfq-editor" aria-live="polite">
+      <div className={"sfq-editor "+(selectedOrder?"sfq-editor-open":"")} aria-live="polite">
         {!selectedOrder?<div className="sfq-placeholder">
           <strong>Choisissez un client</strong>
           <p>Son numéro et son produit sont déjà dans la liste. Cliquez sur WhatsApp, puis sur « Statut » pour enregistrer le résultat.</p>
@@ -192,6 +192,7 @@ export default function SalesFollowUpQueue({orders,request,refresh,canEdit,staff
           </button>}
         </div>:<form onSubmit={save}>
           <div className="sfq-editor-top">
+            <button className="sfq-close" aria-label="Fermer" type="button" onClick={()=>setSelected(null)}>×</button>
             <strong>{selectedOrder.name||"Client"} · #{selectedOrder.id}</strong>
             <span>{localPhone(selectedOrder.phone)}</span>
             <small>{selectedOrder.product_name||"Produit non précisé"}</small>
