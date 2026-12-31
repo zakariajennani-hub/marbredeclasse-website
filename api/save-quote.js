@@ -15,6 +15,8 @@ const supabase = createClient(
 const clean = (value, max = 500) =>
   typeof value === "string" ? value.trim().slice(0, max) : "";
 
+const normalizePhone = normalizeWhatsAppPhone;
+
 const hash = (value) =>
   crypto.createHash("sha256").update(String(value).trim().toLowerCase()).digest("hex");
 
