@@ -549,6 +549,15 @@ export default async function handler(req,res) {
             active:true,updated_at:now,
           },{onConflict:"phone_hash"});
           if(suppressionError)throw suppressionError;
+          const openStatuses=["demande_non_verifiee","nouveau","interesse","a_rappeler","pas_reponse","reportee","confirmee"];
+          const contestPatch={crm_status:"demande_contestee",status:"cancelled",crm_status_updated_at:now,crm_do_not_contact:true,
+            assigned_to:null,crm_assigned_at:null,crm_assigned_by:null,whatsapp_confirmation_token_hash:null,whatsapp_confirmation_expires_at:null};
+          await db.from("quote_requests").update({crm_do_not_contact:true}).eq("submission_phone_hash",phoneHash);
+          await db.from("quote_requests").update(contestPatch).eq("submission_phone_hash",phoneHash).in("crm_status",openStatuses);
+          const variants=[normalized,"+"+normalized,"0"+normalized.slice(3),"+212"+normalized.slice(3)];
+          const phoneFilter=variants.map(value=>"phone.eq."+value).join(",");
+          await db.from("quote_requests").update({crm_do_not_contact:true}).or(phoneFilter);
+          await db.from("quote_requests").update(contestPatch).or(phoneFilter).in("crm_status",openStatuses);
         }
       }
       if(status==="vendue") {
