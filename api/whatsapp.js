@@ -49,11 +49,11 @@ async function saveNoContactSuppression(from, source = "whatsapp_text", sourceQu
   };
 
   await supabaseRequest(
-    "quote_requests?submission_phone_hash=eq." + encodeURIComponent(phoneHash),
+    "quote_requests?submission_phone_hash=eq." + encodeURIComponent(phoneHash) + "&crm_source=eq.site",
     { method: "PATCH", prefer: "return=minimal", body: JSON.stringify(contactOnlyPatch) }
   );
   await supabaseRequest(
-    "quote_requests?submission_phone_hash=eq." + encodeURIComponent(phoneHash) +
+    "quote_requests?submission_phone_hash=eq." + encodeURIComponent(phoneHash) + "&crm_source=eq.site" +
       "&crm_status=" + encodeURIComponent(openStatuses),
     { method: "PATCH", prefer: "return=minimal", body: JSON.stringify(contestPatch) }
   );
@@ -63,16 +63,16 @@ async function saveNoContactSuppression(from, source = "whatsapp_text", sourceQu
   const phoneVariants = [phone, "+" + phone, localPhone, "+212" + phone.slice(3)];
   const orFilter = "or=(" + phoneVariants.map(value => "phone.eq." + encodeURIComponent(value)).join(",") + ")";
   await supabaseRequest(
-    "quote_requests?" + orFilter,
+    "quote_requests?" + orFilter + "&crm_source=eq.site",
     { method: "PATCH", prefer: "return=minimal", body: JSON.stringify(contactOnlyPatch) }
   );
   await supabaseRequest(
-    "quote_requests?" + orFilter + "&crm_status=" + encodeURIComponent(openStatuses),
+    "quote_requests?" + orFilter + "&crm_source=eq.site&crm_status=" + encodeURIComponent(openStatuses),
     { method: "PATCH", prefer: "return=minimal", body: JSON.stringify(contestPatch) }
   );
   if (sourceQuoteId) {
     await supabaseRequest(
-      "quote_requests?id=eq." + encodeURIComponent(sourceQuoteId) +
+      "quote_requests?id=eq." + encodeURIComponent(sourceQuoteId) + "&crm_source=eq.site" +
         "&crm_status=" + encodeURIComponent(openStatuses),
       { method: "PATCH", prefer: "return=minimal", body: JSON.stringify(contestPatch) }
     );
@@ -270,19 +270,24 @@ export default async function handler(req, res) {
 
       if (noContactIntent(text)) {
         const normalizedSender = normalizeWhatsAppPhone(from);
-        if (!normalizedSender) return res.status(200).json({ ok: true, type: "invalid_sender" });
-        const pending = await supabaseRequest(
-          "quote_requests?submission_phone_hash=eq." + encodeURIComponent(hashIdentifier(normalizedSender, "phone")) +
-            "&crm_status=eq.demande_non_verifiee&select=id&order=created_at.desc&limit=1",
-          { method: "GET" }
-        );
-        await saveNoContactSuppression(from, "whatsapp_text", pending?.[0]?.id || null);
-        try {
-          await sendWhatsAppMessage(from, "Merci de nous l'avoir signalé. Nous avons enregistré votre demande et ne vous recontacterons plus.");
-        } catch (error) {
-          console.error("WHATSAPP STOP ACK", error?.message || error);
+        if (normalizedSender) {
+          const recentComRequests = await supabaseRequest(
+            "quote_requests?submission_phone_hash=eq." + encodeURIComponent(hashIdentifier(normalizedSender, "phone")) +
+              "&crm_source=eq.site&select=id,crm_status&order=created_at.desc&limit=1",
+            { method: "GET" }
+          );
+          // This opt-out workflow is intentionally limited to .com requests.
+          // Other WhatsApp conversations (including the separately managed shop) keep their existing flow.
+          if (recentComRequests?.length) {
+            await saveNoContactSuppression(from, "whatsapp_text", recentComRequests[0].id);
+            try {
+              await sendWhatsAppMessage(from, "Merci de nous l'avoir signalé. Nous avons enregistré votre demande et ne vous recontacterons plus.");
+            } catch (error) {
+              console.error("WHATSAPP STOP ACK", error?.message || error);
+            }
+            return res.status(200).json({ ok: true, type: "no_contact" });
+          }
         }
-        return res.status(200).json({ ok: true, type: "no_contact" });
       }
 
       // Resolve only the quote belonging to this sender; never reveal an order by ID alone.
