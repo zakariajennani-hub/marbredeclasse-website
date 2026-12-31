@@ -21,6 +21,19 @@ const FAST=[
 const PENDING=new Set(["nouveau","interesse","pas_reponse","a_rappeler","reportee","en_attente"]);
 const STATUS_OPTIONS=[["pending","À traiter / à rappeler"],["all","Toutes les commandes"],...Object.entries(LABELS)];
 const CURRENT_CYCLE=salesCycleForToday();
+const makeCycleOptions=()=>{
+  const options=[];
+  let cursor=new Date(CURRENT_CYCLE.start+"T12:00:00Z");
+  for(let i=0;i<12;i++){
+    const start=cursor.toISOString().slice(0,10);
+    const end=new Date(Date.UTC(cursor.getUTCFullYear(),cursor.getUTCMonth()+1,17)).toISOString().slice(0,10);
+    options.push({value:start,from:start,to:end,label:start+" → "+end+" (18→17)"});
+    cursor=new Date(Date.UTC(cursor.getUTCFullYear(),cursor.getUTCMonth()-1,18,12));
+  }
+  options.push({value:"historical-launch",from:"2026-11-17",to:"2026-12-17",label:"17/11/2026 → 17/12/2026 · période historique"});
+  return options;
+};
+const CYCLE_OPTIONS=makeCycleOptions();
 const cash=n=>Number(n||0).toLocaleString("fr-FR")+" DH";
 const localPhone=value=>{
   let n=String(value||"").replace(/\D/g,"");
@@ -42,7 +55,8 @@ const priority=q=>q.crm_status==="nouveau"?0:q.crm_status==="a_rappeler"||
 
 export default function SalesFollowUpQueue({orders,request,refresh,canEdit,staffName="FARIDA",externalFilter=null}){
   const [term,setTerm]=useState("");
-  const [view,setView]=useState("pending");
+  const [view,setView]=useState("all");
+  const [periodPreset,setPeriodPreset]=useState(CURRENT_CYCLE.start);
   const [from,setFrom]=useState(CURRENT_CYCLE.start);
   const [to,setTo]=useState(CURRENT_CYCLE.end);
   const [limit,setLimit]=useState(30);
@@ -92,8 +106,8 @@ export default function SalesFollowUpQueue({orders,request,refresh,canEdit,staff
   const today=day();
   const orderDate=q=>{
     if(q.crm_status==="vendue")return q.crm_sales_cycle_start||q.sale_date||q.crm_status_updated_at||q.created_at;
-    if(q.crm_status==="livree")return q.crm_sales_cycle_start||q.crm_status_updated_at||q.sale_date||q.created_at;
-    return q.created_at||q.crm_status_updated_at;
+    if(["livree","confirmee","annulee","reportee","pas_interesse","pas_reponse","a_rappeler","commande_faute","en_production","en_attente","interesse"].includes(q.crm_status))return q.crm_status_updated_at||q.created_at;
+    return q.created_at;
   };
   const dateMatches=q=>{
     const value=orderDate(q);if(!value)return false;
@@ -110,6 +124,7 @@ export default function SalesFollowUpQueue({orders,request,refresh,canEdit,staff
     setView(externalFilter.status||"vendue");
     setFrom(externalFilter.from||CURRENT_CYCLE.start);
     setTo(externalFilter.to||CURRENT_CYCLE.end);
+    setPeriodPreset(CYCLE_OPTIONS.find(p=>p.from===(externalFilter.from||CURRENT_CYCLE.start)&&p.to===(externalFilter.to||CURRENT_CYCLE.end))?.value||"custom");
     setSelected(null);setLimit(30);setFeedback("");
     requestAnimationFrame(()=>rootRef.current?.scrollIntoView({behavior:"smooth",block:"start"}));
   },[externalFilter?.key]);
@@ -171,13 +186,23 @@ export default function SalesFollowUpQueue({orders,request,refresh,canEdit,staff
           </option>)}
         </select>
       </label>
+      <label>Période commerciale
+        <select value={periodPreset} onChange={e=>{
+          const value=e.target.value;setPeriodPreset(value);
+          const preset=CYCLE_OPTIONS.find(p=>p.value===value);
+          if(preset){setFrom(preset.from);setTo(preset.to);}
+        }}>
+          {CYCLE_OPTIONS.map(p=><option key={p.value} value={p.value}>{p.label}</option>)}
+          <option value="custom">Dates personnalisées</option>
+        </select>
+      </label>
       <label>Du
-        <input type="date" value={from} max={to||undefined} onChange={e=>setFrom(e.target.value)}/>
+        <input type="date" value={from} max={to||undefined} onChange={e=>{setFrom(e.target.value);setPeriodPreset("custom");}}/>
       </label>
       <label>Au
-        <input type="date" value={to} min={from||undefined} onChange={e=>setTo(e.target.value)}/>
+        <input type="date" value={to} min={from||undefined} onChange={e=>{setTo(e.target.value);setPeriodPreset("custom");}}/>
       </label>
-      <button type="button" className="sfq-reset-period" onClick={()=>{setFrom(CURRENT_CYCLE.start);setTo(CURRENT_CYCLE.end);setView("pending");setSelected(null);}}>
+      <button type="button" className="sfq-reset-period" onClick={()=>{setFrom(CURRENT_CYCLE.start);setTo(CURRENT_CYCLE.end);setPeriodPreset(CURRENT_CYCLE.start);setView("all");setSelected(null);}}>
         Cycle actuel (18→17)
       </button>
       <label>Rechercher
