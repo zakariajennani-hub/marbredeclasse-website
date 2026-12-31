@@ -10,8 +10,8 @@ const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
 function noContactIntent(text = "") {
   const value = String(text || "").trim().toLowerCase();
   return /^(stop|unsubscribe|désinscrire|desinscrire|arrêtez|arretez|ne me contactez plus|ne me recontactez plus)$/i.test(value) ||
-    /(?:je n['’]ai (?:rien|pas) demand[ée]|je n['’]ai pas pass[ée] cette commande|ce n['’]est pas moi|ne me recontactez pas|ne me contactez plus)/i.test(value) ||
-    /(?:لم أطلب|ما طلبتش|ما طلبت|لا أريد التواصل|لا تتصلوا بي|متعاودوش تتصلوا|ما تعاودوش تتصلوا)/i.test(value);
+    /(?:je n['’]ai (?:rien|pas) demand[ée]|je n['’]ai pas pass[ée] cette commande|ce n['’]est pas moi|ce n['’]est pas ma (?:demande|commande)|je ne veux plus être contact[ée]|ne me recontactez pas|ne me contactez plus|ne plus me contacter)/i.test(value) ||
+    /(?:لم أطلب|ما طلبتش|ما طلبت|ماشي أنا|لا أريد التواصل|لا تتصلوا بي|متعاودوش تتصلوا|ما تعاودوش تتصلوا|ما تبقاوش تعيطو ليا)/i.test(value);
 }
 
 async function saveNoContactSuppression(from, source = "whatsapp_text", sourceQuoteId = null) {
