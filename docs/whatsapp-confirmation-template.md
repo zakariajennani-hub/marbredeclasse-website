@@ -42,21 +42,8 @@ Create a Turnstile widget for the website hostnames that submit orders. Add:
 
 Turnstile tokens must be verified server-side with Cloudflare Siteverify. Tokens expire after five minutes and are single-use.
 
-## Separate Offer 14 landing page
+## Scope
 
-The public `marbredeclasse.shop/offers/14` landing page is not attached to the `marbredeclasse-website` Vercel project. Before enabling the new confirmation flow for that page, update its own form to send:
-- `contact_consent: true` only after the visitor ticks an unchecked consent checkbox
-- `submission_device_id` (random first-party UUID)
-- `submission_request_id` (existing requestId)
-- `form_started_at`
-- `website` (empty honeypot)
-- `turnstile_token`
+This implementation applies only to the `marbredeclasse.com` website served by this Vercel project.
 
-Do not send the WhatsApp confirmation message unless explicit contact consent is true. Requests without consent must not be assigned to sales staff or sent to Meta as Leads.
-
-If the external landing page continues sending order details to the Telegram group for ingestion by `api/telegram-shop-webhook`, include these explicit fields in the Telegram message:
-- `Consentement WhatsApp : Oui` only when the visitor ticked the unchecked consent box; otherwise send `Non`.
-- `Device ID : <random first-party UUID>` (never a raw fingerprint).
-- `Turnstile token : <single-use token>` so the server can verify it before importing the request.
-
-Do not include a raw IP address in the Telegram message. The current Telegram importer hashes the device ID and applies phone/device rate limits; the main website API additionally hashes the server-observed IP.
+The separate `marbredeclasse.shop` website, its Offer 14 form, Telegram bot/webhook, and hosting are intentionally out of scope and must remain unchanged. Do not change their form payloads or webhook behavior as part of this rollout.
