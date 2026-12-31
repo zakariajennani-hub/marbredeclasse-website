@@ -100,6 +100,7 @@ export default function AdminSalesPage(){
   const [siteFilter,setSiteFilter]=useState("all"),[adFilter,setAdFilter]=useState("all");
   const [adNameFilter,setAdNameFilter]=useState("");
   const [saleCategoryFilter,setSaleCategoryFilter]=useState("all"),[salesRevision,setSalesRevision]=useState(0);
+  const [faridaQueueFilter,setFaridaQueueFilter]=useState(null);
   const [search,setSearch]=useState(""),[from,setFrom]=useState(""),[to,setTo]=useState(""),[dateBasis,setDateBasis]=useState(()=>{if(localStorage.getItem(ADMIN_KEY))return "received";try{return JSON.parse(sessionStorage.getItem(STAFF_KEY)||"null")?.staff?.slot==="vendeuse_1"?"received":"assigned";}catch{return "assigned";}});
   const [newLead,setNewLead]=useState(emptyLead),[showCreate,setShowCreate]=useState(false),[busy,setBusy]=useState(false);
   const [newImage,setNewImage]=useState(""),[detailImage,setDetailImage]=useState(null);
@@ -388,12 +389,13 @@ export default function AdminSalesPage(){
     {notice&&<div role="status" className="sales-notice">{notice}</div>}
     <DirectSaleForm request={request} productSuggestions={CRM_PRODUCTS}
       onSaved={async()=>{await Promise.all([fetchOrders(),fetchMetrics()]);setSalesRevision(v=>v+1);}}/>
-    <FaridaSalesProgress request={request}/>
+    <FaridaSalesProgress request={request} onOpenSales={(start,end)=>setFaridaQueueFilter({status:"vendue",from:start,to:end,key:Date.now()})}/>
     <SalesFollowUpQueue
       orders={orders} request={request}
       refresh={()=>Promise.all([fetchOrders(),fetchMetrics()])}
       canEdit={q=>q.assigned_to===role}
       staffName={staff?.staff?.display_name||"FARIDA"}
+      externalFilter={faridaQueueFilter}
     />
     <div className="sales-farida-footer">
       <button type="button" onClick={()=>{fetchOrders();fetchMetrics();}}>Actualiser</button>
