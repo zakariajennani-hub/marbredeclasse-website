@@ -61,7 +61,7 @@ async function saveNoContactSuppression(from, source = "whatsapp_text", sourceQu
   // Include older CRM records created before hashed phone fingerprints were added.
   const localPhone = "0" + phone.slice(3);
   const phoneVariants = [phone, "+" + phone, localPhone, "+212" + phone.slice(3)];
-  const orFilter = "or=(" + phoneVariants.map(value => "phone.eq." + value).join(",") + ")";
+  const orFilter = "or=(" + phoneVariants.map(value => "phone.eq." + encodeURIComponent(value)).join(",") + ")";
   await supabaseRequest(
     "quote_requests?" + encodeURIComponent(orFilter),
     { method: "PATCH", prefer: "return=minimal", body: JSON.stringify(contactOnlyPatch) }
