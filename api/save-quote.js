@@ -91,6 +91,119 @@ export async function sendMetaLead({ quote, eventId, consent }) {
 }
 
 
+async function saveLegacyOffer14(req, res, body) {
+  // Preserve the existing Offer 14 API contract for the separately managed shop site.
+  // This branch intentionally bypasses the new .com-only WhatsApp/Turnstile workflow.
+  const clientName = clean(body.client_name, 180);
+  const phone = clean(body.phone, 40);
+  const city = clean(body.city, 160);
+  const totalPrice = Number(body.total_price);
+  const productName = clean(body.product_name, 250);
+  const productId = clean(body.product_id, 200);
+  const productCategory = clean(body.product_category, 160);
+  const order = body.order_data;
+
+  if (!clientName || !city || !/^\\+?[0-9\\s().-]{9,20}$/.test(phone) ||
+      !productName || !order || typeof order !== "object" || Array.isArray(order) ||
+      !Number.isFinite(totalPrice) || totalPrice < 0 || totalPrice > 100000000) {
+    return res.status(400).json({ success: false, error: "Données du devis invalides." });
+  }
+
+  const expected = Number(order.total ?? order.totalPrice ?? order.total_price ?? order.totals?.finalTotal);
+  if (!Number.isFinite(expected) || Math.abs(expected - totalPrice) > 0.02 ||
+      (order.productName && order.productName !== productName)) {
+    return res.status(400).json({ success: false, error: "Incohérence du produit ou du prix." });
+  }
+
+  const consent = body.marketing_consent === true;
+  const internalCampaign = cleanCampaignLabels(body.internal_campaign);
+  const { internalCampaign: ignored, ...orderFields } = order;
+  const safeOrder = { ...orderFields, ...(internalCampaign.utm_source ? { internalCampaign } : {}) };
+  const eventId = clean(body.meta_lead_event_id, 150) || crypto.randomUUID();
+  let landingPage = clean(body.landing_page, 1500);
+  if (!consent) {
+    try {
+      const url = new URL(landingPage, "https://www.marbredeclasse.com");
+      landingPage = url.origin === "https://www.marbredeclasse.com" || url.origin === "https://marbredeclasse.com"
+        ? url.origin + url.pathname : "";
+    } catch { landingPage = ""; }
+  }
+  const metaData = {
+    fbp: consent ? clean(body.fbp, 250) || null : null,
+    fbc: consent ? buildFbc({ fbc: clean(body.fbc, 350), fbclid: clean(body.fbclid, 350) }) : null,
+    client_ip: consent ? getCustomerIp(req) : null,
+    client_user_agent: consent ? clean(req.headers["user-agent"], 1200) : null,
+    meta_lead_event_id: consent ? eventId : null,
+    marketing_consent: consent,
+  };
+
+  const { data: previous, error: lookupError } = await supabase.from("quote_requests")
+    .select("id,product_name,product_category,total_price,status")
+    .eq("product_id", offerId).eq("phone", phone)
+    .eq("order_data->>requestId", safeOrder.requestId).limit(1).maybeSingle();
+  if (lookupError) throw lookupError;
+  if (previous) return res.status(200).json({ success: true, quote: previous, replayed: true });
+
+  const { data: quote, error } = await supabase.from("quote_requests").insert({
+    ...(body.crm || {}),
+    name: clientName,
+    area: city,
+    client_name: clientName,
+    phone,
+    city,
+    address: clean(body.address, 500),
+    note: clean(body.note, 2000),
+    product_id: productId,
+    product_name: productName,
+    product_category: productCategory,
+    order_data: safeOrder,
+    total_price: totalPrice,
+    gclid: consent ? clean(body.gclid, 300) : null,
+    gbraid: consent ? clean(body.gbraid, 300) : null,
+    wbraid: consent ? clean(body.wbraid, 300) : null,
+    fbclid: consent ? clean(body.fbclid, 350) : null,
+    utm_source: consent ? clean(body.utm_source, 150) : null,
+    utm_medium: consent ? clean(body.utm_medium, 150) : null,
+    utm_campaign: consent ? clean(body.utm_campaign, 250) : null,
+    utm_term: consent ? clean(body.utm_term, 250) : null,
+    utm_content: consent ? clean(body.utm_content, 250) : null,
+    landing_page: landingPage,
+    referrer: consent ? clean(body.referrer, 1500) : null,
+    device_type: consent ? clean(body.device_type, 40) : null,
+    browser: consent ? clean(body.browser, 1200) : null,
+    ...metaData,
+    status: "new",
+  }).select("id,product_name,product_category,total_price,status").single();
+
+  if (error) {
+    console.error("SUPABASE SAVE OFFER 14 ERROR:", error.code, error.message);
+    return res.status(500).json({ success: false, error: "Erreur lors de l'enregistrement du devis." });
+  }
+
+  try {
+    await queueCrmPush("manager", `new:quote:${quote.id}:manager`, "📥 Nouvelle commande du site",
+      `Commande N°${quote.id} · ${clientName} · ${productName}`, "/admin/sales");
+  } catch (pushError) {
+    console.error("CRM OFFER 14 PUSH", pushError);
+  }
+
+  if (consent) {
+    try {
+      const trackingQuote = { ...quote, ...metaData, phone, client_name: clientName, city, landing_page: clean(body.landing_page, 1500) };
+      const result = await sendMetaLead({ quote: trackingQuote, eventId, consent });
+      if (result.sent) {
+        await supabase.from("quote_requests")
+          .update({ meta_lead_sent_at: new Date().toISOString(), meta_lead_error: null }).eq("id", quote.id);
+      }
+    } catch (trackingError) {
+      console.error("META LEAD CAPI ERROR:", trackingError.message);
+      await supabase.from("quote_requests")
+        .update({ meta_lead_error: String(trackingError.message).slice(0, 600) }).eq("id", quote.id);
+    }
+  }
+  return res.status(200).json({ success: true, quote });
+}
+
 async function countRecent(field, value, since) {
   if (!value) return 0;
   const { count, error } = await supabase.from("quote_requests")
@@ -121,6 +234,7 @@ export default async function handler(req, res) {
 
     const body = isOffer ? buildRequest(input) : input;
     if (!body) return res.status(400).json({ success: false, error: "Offre invalide." });
+    if (isOffer) return await saveLegacyOffer14(req, res, body);
 
     const clientName = clean(body.client_name, 180);
     const phone = clean(body.phone, 40);
