@@ -17,7 +17,9 @@ const field = (text, keys) => {
 };
 const clean = (value, n = 240) => String(value || "").replace(/[<>]/g, "").trim().slice(0, n);
 const getMoney = value => {
-  const n = Number(String(value || "").replace(/\bDH\b/gi, "").replace(/[\s\u00a0\u202f,]/g, ""));
+  const raw = String(value || "").trim();
+  if (!raw) return null;
+  const n = Number(raw.replace(/\bDH\b/gi, "").replace(/[\s\u00a0\u202f,]/g, ""));
   return Number.isFinite(n) && n >= 0 && n <= 100000000 ? n : null;
 };
 const isYes = value => /^(oui|yes|true|1|accept[ée]|j'accepte)$/i.test(String(value || "").trim());
