@@ -91,6 +91,18 @@ export async function sendMetaLead({ quote, eventId, consent }) {
 }
 
 
+function isSeparateShopRequest(req) {
+  for (const header of ["origin", "referer"]) {
+    const value = req.headers?.[header];
+    if (!value) continue;
+    try {
+      const hostname = new URL(value).hostname.toLowerCase();
+      if (hostname === "marbredeclasse.shop" || hostname.endsWith(".marbredeclasse.shop")) return true;
+    } catch {}
+  }
+  return false;
+}
+
 async function saveLegacyOffer14(req, res, body) {
   // Preserve the existing Offer 14 API contract for the separately managed shop site.
   // This branch intentionally bypasses the new .com-only WhatsApp/Turnstile workflow.
@@ -234,7 +246,7 @@ export default async function handler(req, res) {
 
     const body = isOffer ? buildRequest(input) : input;
     if (!body) return res.status(400).json({ success: false, error: "Offre invalide." });
-    if (isOffer) return await saveLegacyOffer14(req, res, body);
+    if (isOffer && isSeparateShopRequest(req)) return await saveLegacyOffer14(req, res, body);
 
     const clientName = clean(body.client_name, 180);
     const phone = clean(body.phone, 40);
