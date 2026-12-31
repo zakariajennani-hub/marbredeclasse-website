@@ -53,7 +53,7 @@ const priority=q=>q.crm_status==="nouveau"?0:q.crm_status==="a_rappeler"||
   (q.crm_status==="reportee"&&q.crm_follow_up_date&&q.crm_follow_up_date<=day())?1:
   PENDING.has(q.crm_status)?2:3;
 
-export default function SalesFollowUpQueue({orders,request,refresh,canEdit,staffName="FARIDA",externalFilter=null}){
+export default function SalesFollowUpQueue({orders,request,refresh,canEdit,staffName="FARIDA",externalFilter=null,onPeriodChange}){
   const [term,setTerm]=useState("");
   const [view,setView]=useState("all");
   const [periodPreset,setPeriodPreset]=useState(CURRENT_CYCLE.start);
@@ -206,19 +206,19 @@ export default function SalesFollowUpQueue({orders,request,refresh,canEdit,staff
         <select value={periodPreset} onChange={e=>{
           const value=e.target.value;setPeriodPreset(value);
           const preset=CYCLE_OPTIONS.find(p=>p.value===value);
-          if(preset){setFrom(preset.from);setTo(preset.to);}
+          if(preset){setFrom(preset.from);setTo(preset.to);onPeriodChange?.(preset.from,preset.to);}
         }}>
           {CYCLE_OPTIONS.map(p=><option key={p.value} value={p.value}>{p.label}</option>)}
           <option value="custom">Dates personnalisées</option>
         </select>
       </label>
       <label>Du
-        <input type="date" value={from} max={to||undefined} onChange={e=>{setFrom(e.target.value);setPeriodPreset("custom");}}/>
+        <input type="date" value={from} max={to||undefined} onChange={e=>{setFrom(e.target.value);setPeriodPreset("custom");onPeriodChange?.(e.target.value,to);}}/>
       </label>
       <label>Au
-        <input type="date" value={to} min={from||undefined} onChange={e=>{setTo(e.target.value);setPeriodPreset("custom");}}/>
+        <input type="date" value={to} min={from||undefined} onChange={e=>{setTo(e.target.value);setPeriodPreset("custom");onPeriodChange?.(from,e.target.value);}}/>
       </label>
-      <button type="button" className="sfq-reset-period" onClick={()=>{setFrom(CURRENT_CYCLE.start);setTo(CURRENT_CYCLE.end);setPeriodPreset(CURRENT_CYCLE.start);setView("all");setSelected(null);}}>
+      <button type="button" className="sfq-reset-period" onClick={()=>{setFrom(CURRENT_CYCLE.start);setTo(CURRENT_CYCLE.end);setPeriodPreset(CURRENT_CYCLE.start);setView("all");setSelected(null);onPeriodChange?.(CURRENT_CYCLE.start,CURRENT_CYCLE.end);}}>
         Cycle actuel (18→17)
       </button>
       <label>Rechercher
