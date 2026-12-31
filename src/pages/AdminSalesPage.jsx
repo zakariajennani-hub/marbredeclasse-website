@@ -501,7 +501,7 @@ export default function AdminSalesPage(){
     <SalesAlerts headers={headers} role={role}/>
     <div className="sales-performance">
       {metrics.map(m=><article key={m.slot}>
-        <strong>{m.name}</strong><small>{m.cycle_start?"CA du cycle 18→17":"CA du mois"}</small><b>{money(m.totals.monthly)}</b>
+        <strong>{m.name}</strong><small>{m.cycle_start?"CA du cycle 17→16":"CA du mois"}</small><b>{money(m.totals.monthly)}</b>
         <small>{m.cycle_start?"Cycle du "+m.cycle_start+" au "+m.cycle_end:"Depuis le "+(m.work_start_date||"début du mois")}: {m.cycle_start?money(m.totals.monthly):money(m.totals.since_start)}</small>
         <small>Période sélectionnée : {money(m.totals.filtered)}</small>
         <small>Commandes attribuées sur la période : <strong>{m.assignedInPeriod}</strong></small>
