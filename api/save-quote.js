@@ -21,7 +21,7 @@ const hash = (value) =>
   crypto.createHash("sha256").update(String(value).trim().toLowerCase()).digest("hex");
 
 const buildFbc = ({ fbc, fbclid }) => {
-  if (typeof fbc === "string" && /^fb\\.1\\.\\d{13}\\..+/.test(fbc)) return fbc;
+  if (typeof fbc === "string" && /^fb\.1\.\d{13}\..+/.test(fbc)) return fbc;
   if (!fbclid) return null;
   return `fb.1.${Date.now()}.${fbclid}`;
 };
