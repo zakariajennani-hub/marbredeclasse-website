@@ -17,21 +17,21 @@ const field = (text, keys) => {
 };
 const clean = (value, n = 240) => String(value || "").replace(/[<>]/g, "").trim().slice(0, n);
 const getMoney = value => {
-  const n = Number(String(value || "").replace(/\\bDH\\b/gi, "").replace(/[\\s\\u00a0\\u202f,]/g, ""));
+  const n = Number(String(value || "").replace(/\bDH\b/gi, "").replace(/[\s\u00a0\u202f,]/g, ""));
   return Number.isFinite(n) && n >= 0 && n <= 100000000 ? n : null;
 };
 const isYes = value => /^(oui|yes|true|1|accept[ée]|j'accepte)$/i.test(String(value || "").trim());
 
 export function parseShopOrder(input) {
   const text = String(input || "").slice(0, MAX_BODY);
-  if (!/Nouvelle demande\\s*[—–-]\\s*Marbre de Classe/i.test(text)) return null;
+  if (!/Nouvelle demande\s*[—–-]\s*Marbre de Classe/i.test(text)) return null;
   const name = clean(field(text, ["Nom"]), 150);
   const number = normalizePhone(field(text, ["T[ée]l[ée]phone"]));
-  const productBlock = text.match(/^\\s*Produit\\s*:\\s*([\\s\\S]*?)(?=^\\s*Prix\\s*:|$)/im);
-  const product = clean(productBlock ? productBlock[1].replace(/\\s+/g, " ") : field(text, ["Produit"]), 240);
-  if (!name || !/^212\\d{9}$/.test(number) || !product) return null;
+  const productBlock = text.match(/^\s*Produit\s*:\s*([\s\S]*?)(?=^\s*Prix\s*:|$)/im);
+  const product = clean(productBlock ? productBlock[1].replace(/\s+/g, " ") : field(text, ["Produit"]), 240);
+  if (!name || !/^212\d{9}$/.test(number) || !product) return null;
   const rawRegion = clean(field(text, ["R[ée]gion de livraison"]), 120);
-  const city = rawRegion.replace(/^R[ée]gion de\\s+/i, "").trim();
+  const city = rawRegion.replace(/^R[ée]gion de\s+/i, "").trim();
   const contactConsent = isYes(field(text, ["Consentement WhatsApp", "Accord WhatsApp", "Autorisation WhatsApp"]));
   const marketingConsent = isYes(field(text, ["Consentement marketing", "Mesure publicitaire", "Marketing consent"]));
   return {
@@ -144,7 +144,7 @@ export default async function handler(req, res) {
       parsed.campaign ? "Campagne : " + parsed.campaign : null,
       parsed.ad ? "Annonce : " + parsed.ad : null,
       "Telegram message : " + chatId + "/" + messageId,
-    ].filter(Boolean).join("\\n");
+    ].filter(Boolean).join("\n");
 
     const photo = await resolveOfferImage(parsed.offer);
     const now = new Date().toISOString();
