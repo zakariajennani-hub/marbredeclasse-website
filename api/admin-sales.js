@@ -132,7 +132,7 @@ export default async function handler(req,res) {
         const selectedStart=from||currentCycle.start;
         const selectedEnd=to||currentCycle.end;
         const isStandardCycle=(selectedStart==="2026-11-17"&&selectedEnd==="2026-12-17")||
-          (/^\\d{4}-\\d{2}-18$/.test(selectedStart)&&
+          (/^\d{4}-\d{2}-18$/.test(selectedStart)&&
            new Date(Date.UTC(Number(selectedStart.slice(0,4)),Number(selectedStart.slice(5,7)),17)).toISOString().slice(0,10)===selectedEnd);
         const cycle={start:selectedStart,end:selectedEnd};
         const {data:staff,error:staffError}=await db.from("whatsapp_staff").select("monthly_target,display_name")
