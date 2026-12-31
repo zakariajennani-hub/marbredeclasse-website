@@ -117,8 +117,7 @@ export default async function handler(req,res) {
       if((from && !validDay(from))||(to && !validDay(to))||(from&&to&&from>to))return bad(res,"Période invalide");
       if(action==="metrics")return res.status(200).json({success:true,metrics:await metrics(actor,from,to)});
       if(action==="sales_channels") {
-        const firstDay=timezoneDay().slice(0,7)+"-01";
-        const fromDay=from||firstDay,toDay=to||timezoneDay();
+        const fromDay=from||"2000-01-01",toDay=to||timezoneDay();
         let sales=db.from("quote_requests").select(
           "id,crm_sale_origin,crm_source,crm_ad_source,crm_ad_campaign,crm_ad_id,crm_ad_support,utm_source,utm_medium,gclid,gbraid,wbraid,fbclid,fbc,converted_to_sale,sale_amount,sale_date,assigned_to"
         ).eq("converted_to_sale",true)
@@ -127,13 +126,20 @@ export default async function handler(req,res) {
         const {data,error}=await sales;
         if(error)throw error;
         const summary={ad:{count:0,amount:0},organic:{count:0,amount:0},direct:{count:0,amount:0}};
+        const directSources={showroom:{count:0,amount:0},recommandation:{count:0,amount:0},telephone:{count:0,amount:0},autre:{count:0,amount:0}};
         for(const q of data||[]){
           const kind=classifySaleOrigin(q);
           summary[kind].count++;
           summary[kind].amount+=Number(q.sale_amount||0);
+          if(kind==="direct"){
+            const source=Object.hasOwn(directSources,q.crm_source)?q.crm_source:"autre";
+            directSources[source].count++;
+            directSources[source].amount+=Number(q.sale_amount||0);
+          }
         }
         for(const val of Object.values(summary))val.amount=Math.round(val.amount*100)/100;
-        return res.status(200).json({success:true,channels:summary,
+        for(const val of Object.values(directSources))val.amount=Math.round(val.amount*100)/100;
+        return res.status(200).json({success:true,channels:summary,directSources,
           from:fromDay,to:toDay,totalSales:Object.values(summary).reduce((a,c)=>a+c.count,0),
           totalAmount:Math.round(Object.values(summary).reduce((a,c)=>a+c.amount,0)*100)/100});
       }
