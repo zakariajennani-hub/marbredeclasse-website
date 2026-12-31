@@ -20,22 +20,35 @@ export default function DevisSuccessPage() {
       }}>
         {saved?.quoteId ? (
           <>
-            <h1>✅ Demande enregistrée avec succès</h1>
-            <p>Référence de votre devis : <strong>#{saved.quoteId}</strong></p>
+            <h1>✅ Votre demande a été enregistrée</h1>
+            <p>Référence de votre demande : <strong>#{saved.quoteId}</strong></p>
             <p>
-              {saved.order?.productName || "Votre demande"} — {Math.round(Number(saved.totalPrice || 0)).toLocaleString("fr-FR")} DH
+              {saved.order?.productName || "Votre produit"} — {Math.round(Number(saved.totalPrice || 0)).toLocaleString("fr-FR")} DH
             </p>
-            <p>Merci pour votre demande. Notre équipe MARBRE DE CLASSE vous contactera prochainement.</p>
-            {saved.whatsappLink && (
-              <p><a href={saved.whatsappLink} target="_blank" rel="noopener noreferrer">
-                Ouvrir la demande sur WhatsApp
-              </a></p>
+            {saved.whatsappSent ? (
+              <>
+                <h2>Confirmez votre demande sur WhatsApp</h2>
+                <p>
+                  Nous venons d'envoyer un récapitulatif au numéro WhatsApp indiqué.
+                  Ouvrez le message reçu et appuyez sur <strong>« Je confirme ma demande »</strong>.
+                </p>
+                <p>Notre équipe vous contactera ensuite pour vous donner les informations complémentaires.</p>
+              </>
+            ) : (
+              <>
+                <h2>Confirmation WhatsApp en attente</h2>
+                <p>
+                  Votre demande est enregistrée, mais le message de confirmation WhatsApp n'a pas pu être envoyé.
+                  Votre demande reste non vérifiée et ne sera pas transmise à une vendeuse pour un appel.
+                </p>
+                <p>Vérifiez le numéro saisi ou contactez notre équipe depuis la page Contact.</p>
+              </>
             )}
           </>
         ) : (
           <>
             <h1>Demande non confirmée</h1>
-            <p>Nous ne retrouvons aucune confirmation enregistrée sur cet appareil.</p>
+            <p>Nous ne retrouvons aucune demande enregistrée sur cet appareil.</p>
             <Link to="/devis">Retour au devis</Link>
           </>
         )}
