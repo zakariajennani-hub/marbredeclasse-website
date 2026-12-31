@@ -1,6 +1,6 @@
 import {useEffect,useMemo,useRef,useState} from "react";
 import "./SalesFollowUpQueue.css";
-import {salesCycleForToday,moroccoDateOf} from "../../lib/crmSalesCycles.js";
+import {salesCycleForToday,moroccoDateOf,saleCycleStart,salesCycleForDay} from "../../lib/crmSalesCycles.js";
 
 const LABELS={
   nouveau:"Nouveau",interesse:"Intéressé",pas_interesse:"Pas intéressé",
@@ -87,9 +87,15 @@ export default function SalesFollowUpQueue({orders,request,refresh,canEdit,staff
   const pendingCount=enriched.filter(needsFollowUp).length;
   const closedCount=enriched.length-pendingCount;
   const today=day();
+  const standardCycle=(from==="2026-11-17"&&to==="2026-12-17")||
+    (/^\\d{4}-\\d{2}-18$/.test(from)&&salesCycleForDay(from).end===to);
+  const salePeriodDate=q=>{
+    if(standardCycle)return q.crm_sales_cycle_start||saleCycleStart(q)||null;
+    return q.sale_date?moroccoDateOf(q.sale_date):null;
+  };
   const orderDate=q=>{
-    if(view==="sales")return q.crm_sales_cycle_start|| (q.sale_date?moroccoDateOf(q.sale_date):null);
-    if(q.crm_status==="vendue")return q.crm_sales_cycle_start||q.sale_date||q.crm_status_updated_at||q.created_at;
+    if(view==="sales")return salePeriodDate(q);
+    if(q.crm_status==="vendue")return salePeriodDate(q)||q.crm_status_updated_at||q.created_at;
     if(["livree","confirmee","annulee","reportee","pas_interesse","pas_reponse","a_rappeler","commande_faute","en_production","en_attente","interesse"].includes(q.crm_status))return q.crm_status_updated_at||q.created_at;
     return q.created_at;
   };
@@ -118,10 +124,10 @@ export default function SalesFollowUpQueue({orders,request,refresh,canEdit,staff
     const inRange=value=>{if(!value)return false;const date=String(value).slice(0,10);return (!from||date>=from)&&(!to||date<=to);};
     const periodOrders=enriched.filter(dateMatches);
     const sales=enriched.filter(q=>q.converted_to_sale===true&&q.sale_amount!==null&&
-      inRange(q.crm_sales_cycle_start|| (q.sale_date?moroccoDateOf(q.sale_date):null)));
+      inRange(salePeriodDate(q)));
     const delivered=enriched.filter(q=>q.crm_status==="livree"&&inRange(q.crm_status_updated_at));
     return {orders:periodOrders.length,sales:sales.length,revenue:sales.reduce((sum,q)=>sum+Number(q.sale_amount||0),0),delivered:delivered.length};
-  },[enriched,from,to,view]);
+  },[enriched,from,to,view,standardCycle]);
   const selectedOrder=enriched.find(q=>q.id===selected)||null;
   const canSave=selectedOrder&&canEdit(selectedOrder)&&!selectedOrder.converted_to_sale;
 
