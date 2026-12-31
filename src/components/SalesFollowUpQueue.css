@@ -75,3 +75,8 @@
  .sfq-editor.sfq-editor-open{position:fixed;z-index:1100;left:7px;right:7px;top:auto;bottom:7px;max-height:min(78dvh,780px);overflow-y:auto;box-shadow:0 0 0 100vmax rgba(22,17,12,.33),0 12px 45px rgba(12,8,4,.25);border:2px solid #e1caa6}
  .sfq-editor:not(.sfq-editor-open){display:none}
 }
+
+.sfq-header-compact{margin-bottom:11px}
+.sfq-header-compact h2{font-size:19px;margin:0}
+.sfq-header-compact h2 span{color:#8c785c;font-weight:500;font-size:15px}
+@media(max-width:650px){.sfq-header-compact h2{font-size:17px}}
