@@ -109,7 +109,7 @@ export default function SalesFollowUpQueue({orders,request,refresh,canEdit,staff
       inRange(q.crm_sales_cycle_start|| (q.sale_date?moroccoDateOf(q.sale_date):null)));
     const delivered=enriched.filter(q=>q.crm_status==="livree"&&inRange(q.crm_status_updated_at));
     return {orders:periodOrders.length,sales:sales.length,revenue:sales.reduce((sum,q)=>sum+Number(q.sale_amount||0),0),delivered:delivered.length};
-  },[enriched,from,to]);
+  },[enriched,from,to,view]);
   const selectedOrder=enriched.find(q=>q.id===selected)||null;
   const canSave=selectedOrder&&canEdit(selectedOrder)&&!selectedOrder.converted_to_sale;
   const today=day();
