@@ -84,3 +84,9 @@
 .sfq-reset-period{align-self:end;min-height:42px;padding:9px 12px;border:1px solid #d8c7a9;border-radius:9px;background:#f6efe3;color:#71542d;font:inherit;font-size:12px;font-weight:750;cursor:pointer;white-space:nowrap}
 .sfq-toolbar input[type=date]{min-width:145px}
 @media(max-width:650px){.sfq-toolbar label{min-width:calc(50% - 8px)}.sfq-reset-period{width:100%}}
+
+.sfq-period-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:0 0 13px}
+.sfq-period-summary>div{display:flex;flex-direction:column;gap:4px;padding:10px 11px;border:1px solid #e9e0d3;background:#faf7f1;border-radius:10px;min-width:0}
+.sfq-period-summary strong{font-size:19px;color:#3b342a;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.sfq-period-summary span{font-size:11px;color:#776c5e;line-height:1.3}
+@media(max-width:650px){.sfq-period-summary{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.sfq-period-summary>div{padding:9px}.sfq-period-summary strong{font-size:17px}}
