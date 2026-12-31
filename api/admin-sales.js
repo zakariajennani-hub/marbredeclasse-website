@@ -143,16 +143,26 @@ export default async function handler(req,res) {
           .eq("assigned_to","vendeuse_1").eq("converted_to_sale",true).limit(10000);
         if(salesError)throw salesError;
         const current=(quotes||[]).filter(q=>{
-          if(q.sale_amount===null||Number(q.sale_amount)<=0||!q.sale_date)return false;
-          const saleDay=moroccoDateOf(q.sale_date);
+          if(q.sale_amount===null||Number(q.sale_amount)<=0)return false;
           if(isStandardCycle)return saleCycleStart(q)===cycle.start;
+          if(!q.sale_date)return false;
+          const saleDay=moroccoDateOf(q.sale_date);
           return saleDay>=cycle.start&&saleDay<=cycle.end;
         });
         const revenue=Math.round(current.reduce((sum,q)=>sum+Number(q.sale_amount),0)*100)/100;
         const target=Number(staff.monthly_target||100000);
         const dailyTotals={};
+        let undatedSalesCount=0;
         for(const q of current){
-          const date=moroccoDateOf(q.sale_date);
+          // Preserve unknown transaction dates. Use the order receipt date only as a
+          // visible timeline proxy when it falls inside the selected period; otherwise
+          // group it on the final day, without writing a fabricated sale_date.
+          let date=q.sale_date?moroccoDateOf(q.sale_date):null;
+          if(!date){
+            undatedSalesCount++;
+            const received=q.created_at?moroccoDateOf(q.created_at):null;
+            date=received&&received>=cycle.start&&received<=cycle.end?received:cycle.end;
+          }
           dailyTotals[date]=(dailyTotals[date]||0)+Number(q.sale_amount);
         }
         const today=moroccoBusinessDay();
@@ -176,7 +186,7 @@ export default async function handler(req,res) {
         return res.status(200).json({success:true,cycle,target,revenue,sales_count:current.length,
           percent:target>0?Math.round(revenue/target*10000)/100:0,
           remaining:Math.max(0,Math.round((target-revenue)*100)/100),
-          daily:trend,historical:{period_start:"2026-11-17",period_end:"2026-12-17",
+          daily:trend,undated_sales_count:undatedSalesCount,historical:{period_start:"2026-11-17",period_end:"2026-12-17",
             recorded_sales:historical.length,amounts_pending:historical.filter(q=>q.sale_amount===null).length,
             manager_attested_goal_met:Boolean(oldRecord?.manager_attested_goal_met),
             verified_revenue_amount:oldRecord?.verified_revenue_amount}});
