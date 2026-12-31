@@ -344,7 +344,8 @@ export default async function handler(req,res) {
         crm_status:status,crm_status_updated_at:now,
         crm_follow_up_date:status==="reportee"?date:null,
         crm_rejection_reason:rejecting?reason:null,crm_rejection_other:rejecting&&reason==="autre"?cleanText(other,250):null,
-        crm_note:cleanText(note,1500)||null,
+        // Quick status updates must preserve existing historical notes unchanged.
+        crm_note:note===undefined?old.crm_note:(cleanText(note,1500)||null),
       };
       if(status==="vendue") {
         patch.status="sold";patch.converted_to_sale=true;patch.sale_amount=Number(amount);patch.sale_date=old.sale_date||now;
