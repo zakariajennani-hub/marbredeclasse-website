@@ -185,7 +185,7 @@ export default async function handler(req,res) {
         return res.status(200).json({success:true,cycle,target,revenue,sales_count:current.length,
           percent:target>0?Math.round(revenue/target*10000)/100:0,
           remaining:Math.max(0,Math.round((target-revenue)*100)/100),
-          daily:trend,undated_sales_count:undatedSalesCount,historical:{period_start:"2026-11-17",period_end:"2026-12-17",
+          daily:trend,undated_sales_count:undatedSalesCount,historical:{period_start:"2026-11-17",period_end:"2026-12-16",
             recorded_sales:historical.length,amounts_pending:historical.filter(q=>q.sale_amount===null).length,
             manager_attested_goal_met:Boolean(oldRecord?.manager_attested_goal_met),
             verified_revenue_amount:oldRecord?.verified_revenue_amount}});
