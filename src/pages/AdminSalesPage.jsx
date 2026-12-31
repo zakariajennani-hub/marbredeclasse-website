@@ -10,7 +10,7 @@ import { MOROCCO_CITIES, CRM_PRODUCTS } from "../data/moroccoCities";
 import "./AdminSalesPage.css";
 
 const ADMIN_KEY="marbre_admin_token",STAFF_KEY="marbre_staff_access";
-const STATUS=[["nouveau","Nouveau"],["interesse","Intéressé"],["pas_interesse","Pas intéressé"],["a_rappeler","À rappeler"],["pas_reponse","Pas de réponse"],["reportee","Reportée"],["confirmee","Confirmée"],["vendue","Vendue"],["annulee","Annulée"],["commande_faute","Commande erronée"],["doublon","Doublon"],["en_attente","En attente"],["en_production","En production"],["livree","Livrée"]];
+const STATUS=[["demande_non_verifiee","Demande non vérifiée"],["demande_contestee","Demande contestée — ne pas contacter"],["nouveau","Nouveau"],["interesse","Intéressé"],["pas_interesse","Pas intéressé"],["a_rappeler","À rappeler"],["pas_reponse","Pas de réponse"],["reportee","Reportée"],["confirmee","Confirmée"],["vendue","Vendue"],["annulee","Annulée"],["commande_faute","Commande erronée"],["doublon","Doublon"],["en_attente","En attente"],["en_production","En production"],["livree","Livrée"]];
 const SOURCES=[["telegram","Telegram — marbredeclasse.shop"],["site","Site web"],["recommandation","Recommandation d’un client"],["instagram_story","Story Instagram"],["instagram_dm","Message Instagram"],["whatsapp","WhatsApp"],["telephone","Appel téléphonique"],["showroom","Showroom"],["autre","Autre"]];
 const OWNERS=[["","Non attribué"],["manager","Directeur"],["vendeuse_1","Vendeuse 1"],["vendeuse_2","Vendeuse 2"],["vendeuse_3","Vendeuse 3"],["vendeuse_4","Vendeuse 4"]];
 const REASONS=[["prix","Prix trop élevé"],["livraison","Délai de livraison"],["couleur","Couleur non disponible"],["personnalisation","Personnalisation de la commande"],["autre","Autre raison"]];
@@ -459,7 +459,7 @@ export default function AdminSalesPage(){
           <label>Nouveau statut
             <select required value={quickStatus} onChange={e=>{setQuickStatus(e.target.value);setQuickError("");setQuickDone("");}}>
               <option value="">Choisir le statut</option>
-              {STATUS.map(([value,name])=><option key={value} value={value}>{name}</option>)}
+              {STATUS.filter(([value])=>isManager||!["demande_non_verifiee","demande_contestee"].includes(value)).map(([value,name])=><option key={value} value={value}>{name}</option>)}
             </select>
           </label>
           {quickStatus==="vendue"&&<label>Montant réellement vendu (DH)
@@ -570,7 +570,7 @@ export default function AdminSalesPage(){
 
     <section className="sales-filters">
       <label>Recherche<input type="search" placeholder="Nom, téléphone, n°..." value={search} onChange={e=>setSearch(e.target.value)}/></label>
-      <label>Statut<select value={statusFilter} onChange={e=>setStatusFilter(e.target.value)}><option value="all">Tous les statuts</option>{STATUS.map(([v,n])=><option key={v} value={v}>{n}</option>)}</select></label>
+      <label>Statut<select value={statusFilter} onChange={e=>setStatusFilter(e.target.value)}><option value="all">Tous les statuts</option>{STATUS.filter(([v])=>isManager||!["demande_non_verifiee","demande_contestee"].includes(v)).map(([v,n])=><option key={v} value={v}>{n}</option>)}</select></label>
       <label>Canal<select value={sourceFilter} onChange={e=>setSourceFilter(e.target.value)}><option value="all">Tous les canaux</option>{SOURCES.map(([v,n])=><option key={v} value={v}>{n}</option>)}</select></label>
       <label>Site de commande<select value={siteFilter} onChange={e=>setSiteFilter(e.target.value)}><option value="all">Tous les sites</option><option value="com">MARBREDECLASSE.COM</option><option value="shop">MARBREDECLASSE.SHOP</option><option value="other">Autres canaux</option></select></label>
       <label>Origine publicitaire<select value={adFilter} onChange={e=>setAdFilter(e.target.value)}><option value="all">Toutes les publicités</option><option value="meta">Meta Ads</option><option value="google">Google Ads</option><option value="unknown">Non identifiée</option></select></label>
@@ -600,6 +600,9 @@ export default function AdminSalesPage(){
         {filtered.map(q=><button key={q.id} type="button" className={"sales-order "+(chosen?.id===q.id?"selected":"")} onClick={()=>choose(q)}>
           <div><strong>#{q.id} · {q.name}</strong><span>{label(STATUS,q.crm_status)}</span></div>
           <small>{q.phone} · {q.product_name||"Produit non précisé"}</small>
+          {q.crm_status==="demande_non_verifiee"&&<small>⏳ En attente de confirmation WhatsApp</small>}
+          {q.whatsapp_confirmed_at&&<small>✓ Confirmée sur WhatsApp</small>}
+          {q.crm_do_not_contact&&<small role="alert">⛔ NE PAS CONTACTER</small>}
           {q.total_price!=null&&<small>Produit : {money(q.total_price)}{q.crm_shipping_fee!=null?" · Livraison : "+money(q.crm_shipping_fee):""}</small>}
           {q.total_price!=null&&q.crm_shipping_fee!=null&&<strong className="sales-order-total">Total : {money(Number(q.total_price)+Number(q.crm_shipping_fee))}</strong>}
           <SourceBadges order={q}/>
@@ -620,6 +623,10 @@ export default function AdminSalesPage(){
             <strong>{chosen.name}</strong>
             <p><a href={"tel:+"+String(chosen.phone||"").replace(/\D/g,"")}>{chosen.phone}</a> · {chosen.city||"Ville à confirmer"}</p>
             <p>{chosen.product_name}</p>
+            {chosen.crm_status==="demande_non_verifiee"&&<p className="sales-info">⏳ Demande non vérifiée : attendre la confirmation du client sur WhatsApp avant tout appel commercial.</p>}
+            {chosen.whatsapp_confirmed_at&&<p className="sales-info">✓ Le client a confirmé sa demande sur WhatsApp le {new Date(chosen.whatsapp_confirmed_at).toLocaleString("fr-FR")}.</p>}
+            {chosen.whatsapp_confirmation_error&&<p className="sales-info" role="alert">⚠️ Envoi WhatsApp non confirmé : {chosen.whatsapp_confirmation_error}</p>}
+            {chosen.crm_do_not_contact&&<p className="sales-info" role="alert">⛔ NE PAS CONTACTER : le destinataire a contesté cette demande ou demandé à ne plus être contacté.</p>}
             <div className="sales-order-summary">
               <div><span>Prix du produit</span><strong>{chosen.total_price!=null?money(chosen.total_price):"À confirmer"}</strong></div>
               <div><span>Frais de livraison</span><strong>{chosen.crm_shipping_fee!=null?money(chosen.crm_shipping_fee):"À confirmer"}</strong></div>
