@@ -39,7 +39,7 @@ const priority=q=>q.crm_status==="nouveau"?0:q.crm_status==="a_rappeler"||
 
 export default function SalesFollowUpQueue({orders,request,refresh,canEdit,staffName="FARIDA"}){
   const [term,setTerm]=useState("");
-  const [view,setView]=useState("all");
+  const [view,setView]=useState("pending");
   const [limit,setLimit]=useState(30);
   const [selected,setSelected]=useState(null);
   const [status,setStatus]=useState("");
@@ -124,17 +124,8 @@ export default function SalesFollowUpQueue({orders,request,refresh,canEdit,staff
     finally{setSaving(false);}
   };
   return <section className="sfq" aria-label="Suivi simplifié des commandes">
-    <header className="sfq-header">
-      <div>
-        <small>MARBRE DE CLASSE · {staffName}</small>
-        <h2>📋 Liste des clients à suivre</h2>
-        <p>Ouvrez WhatsApp directement, consultez l'échange, revenez ici et enregistrez la situation de chaque commande.</p>
-      </div>
-      <div className="sfq-totals" aria-label="Résumé des commandes">
-        <span><strong>{enriched.length}</strong> Commandes</span>
-        <span><strong>{pendingCount}</strong> À suivre</span>
-        <span><strong>{closedCount}</strong> Autres statuts</span>
-      </div>
+    <header className="sfq-header sfq-header-compact">
+      <h2>📋 Commandes à traiter <span>({pendingCount})</span></h2>
     </header>
     <div className="sfq-toolbar">
       <label>Voir
@@ -147,7 +138,7 @@ export default function SalesFollowUpQueue({orders,request,refresh,canEdit,staff
         <input type="search" placeholder="Numéro, client, campagne..." value={term}
           onChange={e=>setTerm(e.target.value)}/>
       </label>
-      <span className="sfq-count">{sorted.length} résultat(s)</span>
+
     </div>
     <div className="sfq-grid">
       <div className="sfq-list" aria-label="Liste des clients">
