@@ -34,7 +34,9 @@ async function saveNoContactSuppression(from, source = "whatsapp_text", sourceQu
     }]),
   });
 
-  const patch = {
+  const openStatuses = "in.(demande_non_verifiee,nouveau,interesse,a_rappeler,pas_reponse,reportee,confirmee)";
+  const contactOnlyPatch = { crm_do_not_contact: true };
+  const contestPatch = {
     crm_status: "demande_contestee",
     status: "cancelled",
     crm_status_updated_at: now,
@@ -45,14 +47,34 @@ async function saveNoContactSuppression(from, source = "whatsapp_text", sourceQu
     whatsapp_confirmation_token_hash: null,
     whatsapp_confirmation_expires_at: null,
   };
+
   await supabaseRequest(
-    "quote_requests?submission_phone_hash=eq." + encodeURIComponent(phoneHash) + "&crm_status=eq.demande_non_verifiee",
-    { method: "PATCH", prefer: "return=minimal", body: JSON.stringify(patch) }
+    "quote_requests?submission_phone_hash=eq." + encodeURIComponent(phoneHash),
+    { method: "PATCH", prefer: "return=minimal", body: JSON.stringify(contactOnlyPatch) }
+  );
+  await supabaseRequest(
+    "quote_requests?submission_phone_hash=eq." + encodeURIComponent(phoneHash) +
+      "&crm_status=" + encodeURIComponent(openStatuses),
+    { method: "PATCH", prefer: "return=minimal", body: JSON.stringify(contestPatch) }
+  );
+
+  // Include older CRM records created before hashed phone fingerprints were added.
+  const localPhone = "0" + phone.slice(3);
+  const phoneVariants = [phone, "+" + phone, localPhone, "+212" + phone.slice(3)];
+  const orFilter = "or=(" + phoneVariants.map(value => "phone.eq." + value).join(",") + ")";
+  await supabaseRequest(
+    "quote_requests?" + encodeURIComponent(orFilter),
+    { method: "PATCH", prefer: "return=minimal", body: JSON.stringify(contactOnlyPatch) }
+  );
+  await supabaseRequest(
+    "quote_requests?" + encodeURIComponent(orFilter) + "&crm_status=" + encodeURIComponent(openStatuses),
+    { method: "PATCH", prefer: "return=minimal", body: JSON.stringify(contestPatch) }
   );
   if (sourceQuoteId) {
     await supabaseRequest(
-      "quote_requests?id=eq." + encodeURIComponent(sourceQuoteId) + "&crm_status=eq.demande_non_verifiee",
-      { method: "PATCH", prefer: "return=minimal", body: JSON.stringify(patch) }
+      "quote_requests?id=eq." + encodeURIComponent(sourceQuoteId) +
+        "&crm_status=" + encodeURIComponent(openStatuses),
+      { method: "PATCH", prefer: "return=minimal", body: JSON.stringify(contestPatch) }
     );
   }
   return true;
