@@ -86,6 +86,18 @@ export default function SalesFollowUpQueue({orders,request,refresh,canEdit,staff
   );
   const pendingCount=enriched.filter(needsFollowUp).length;
   const closedCount=enriched.length-pendingCount;
+  const today=day();
+  const orderDate=q=>{
+    if(view==="sales")return q.crm_sales_cycle_start|| (q.sale_date?moroccoDateOf(q.sale_date):null);
+    if(q.crm_status==="vendue")return q.crm_sales_cycle_start||q.sale_date||q.crm_status_updated_at||q.created_at;
+    if(["livree","confirmee","annulee","reportee","pas_interesse","pas_reponse","a_rappeler","commande_faute","en_production","en_attente","interesse"].includes(q.crm_status))return q.crm_status_updated_at||q.created_at;
+    return q.created_at;
+  };
+  const dateMatches=q=>{
+    const value=orderDate(q);if(!value)return false;
+    const date=String(value).slice(0,10);
+    return (!from||date>=from)&&(!to||date<=to);
+  };
   const sorted=useMemo(()=>{
     const query=term.trim().toLowerCase();
     const digits=query.replace(/\D/g,"");
@@ -112,18 +124,6 @@ export default function SalesFollowUpQueue({orders,request,refresh,canEdit,staff
   },[enriched,from,to,view]);
   const selectedOrder=enriched.find(q=>q.id===selected)||null;
   const canSave=selectedOrder&&canEdit(selectedOrder)&&!selectedOrder.converted_to_sale;
-  const today=day();
-  const orderDate=q=>{
-    if(view==="sales")return q.crm_sales_cycle_start|| (q.sale_date?moroccoDateOf(q.sale_date):null);
-    if(q.crm_status==="vendue")return q.crm_sales_cycle_start||q.sale_date||q.crm_status_updated_at||q.created_at;
-    if(["livree","confirmee","annulee","reportee","pas_interesse","pas_reponse","a_rappeler","commande_faute","en_production","en_attente","interesse"].includes(q.crm_status))return q.crm_status_updated_at||q.created_at;
-    return q.created_at;
-  };
-  const dateMatches=q=>{
-    const value=orderDate(q);if(!value)return false;
-    const date=String(value).slice(0,10);
-    return (!from||date>=from)&&(!to||date<=to);
-  };
 
   useEffect(()=>{
     setStatus("");setReason("");setOther("");setDue("");setSale("");setError("");
