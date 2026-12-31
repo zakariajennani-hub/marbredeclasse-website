@@ -115,6 +115,19 @@ export default async function handler(req,res) {
       const {id,from,to,action,date_basis:dateBasis}=req.query||{};
       if((from && !validDay(from))||(to && !validDay(to))||(from&&to&&from>to))return bad(res,"Période invalide");
       if(action==="metrics")return res.status(200).json({success:true,metrics:await metrics(actor,from,to)});
+      if(action==="quick_find") {
+        const input=String(req.query?.phone||"");
+        if(!validPhone(input))return bad(res,"Numéro marocain invalide");
+        const phone=normalizePhone(input);
+        let lookup=db.from("quote_requests").select("*").eq("phone",phone)
+          .order("created_at",{ascending:false}).limit(30);
+        if(actor.role!=="manager")lookup=lookup.eq("assigned_to",actor.role);
+        const {data,error}=await lookup;
+        if(error)throw error;
+        const labeled=await enrichCrmAdNames(db,data||[]);
+        return res.status(200).json({success:true,orders:labeled.map(safeQuote)});
+      }
+
       if(id) {
         if(!idOk(id))return bad(res,"Commande inconnue");
         const {data:q,error}=await db.from("quote_requests").select("*").eq("id",Number(id)).maybeSingle();
