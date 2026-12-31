@@ -1,5 +1,6 @@
 import {useEffect,useMemo,useState} from "react";
 import "./SalesFollowUpQueue.css";
+import {salesCycleForToday} from "../../lib/crmSalesCycles.js";
 
 const LABELS={
   nouveau:"Nouveau",interesse:"Intéressé",pas_interesse:"Pas intéressé",
@@ -18,6 +19,8 @@ const FAST=[
   ["annulee","❌ Annulée"],["interesse","⭐ Intéressé"]
 ];
 const PENDING=new Set(["nouveau","interesse","pas_reponse","a_rappeler","reportee","en_attente"]);
+const STATUS_OPTIONS=[["pending","À traiter / à rappeler"],["all","Toutes les commandes"],...Object.entries(LABELS)];
+const CURRENT_CYCLE=salesCycleForToday();
 const cash=n=>Number(n||0).toLocaleString("fr-FR")+" DH";
 const localPhone=value=>{
   let n=String(value||"").replace(/\D/g,"");
@@ -37,9 +40,11 @@ const priority=q=>q.crm_status==="nouveau"?0:q.crm_status==="a_rappeler"||
   (q.crm_status==="reportee"&&q.crm_follow_up_date&&q.crm_follow_up_date<=day())?1:
   PENDING.has(q.crm_status)?2:3;
 
-export default function SalesFollowUpQueue({orders,request,refresh,canEdit,staffName="FARIDA"}){
+export default function SalesFollowUpQueue({orders,request,refresh,canEdit,staffName="FARIDA",externalFilter=null}){
   const [term,setTerm]=useState("");
   const [view,setView]=useState("pending");
+  const [from,setFrom]=useState(CURRENT_CYCLE.start);
+  const [to,setTo]=useState(CURRENT_CYCLE.end);
   const [limit,setLimit]=useState(30);
   const [selected,setSelected]=useState(null);
   const [status,setStatus]=useState("");
@@ -71,6 +76,8 @@ export default function SalesFollowUpQueue({orders,request,refresh,canEdit,staff
     const digits=query.replace(/\D/g,"");
     return enriched.filter(q=>{
       if(view==="pending"&&!needsFollowUp(q))return false;
+      if(view!=="pending"&&view!=="all"&&q.crm_status!==view)return false;
+      if(!dateMatches(q))return false;
       if(!query)return true;
       const target=[q.name,q.product_name,q.crm_campaign_name,q.city,String(q.id),
         q.phone,localPhone(q.phone)].join(" ").toLowerCase();
@@ -78,15 +85,32 @@ export default function SalesFollowUpQueue({orders,request,refresh,canEdit,staff
         String(q.phone||"").replace(/\D/g,"").includes(digits.replace(/^0/,"")));
     }).sort((a,b)=>priority(a)-priority(b)||
       new Date(b.created_at||0)-new Date(a.created_at||0));
-  },[enriched,term,view]);
+  },[enriched,term,view,from,to]);
   const selectedOrder=enriched.find(q=>q.id===selected)||null;
   const canSave=selectedOrder&&canEdit(selectedOrder)&&!selectedOrder.converted_to_sale;
   const today=day();
+  const orderDate=q=>{
+    if(q.crm_status==="vendue")return q.crm_sales_cycle_start||q.sale_date||q.crm_status_updated_at||q.created_at;
+    if(q.crm_status==="livree")return q.crm_sales_cycle_start||q.crm_status_updated_at||q.sale_date||q.created_at;
+    return q.created_at||q.crm_status_updated_at;
+  };
+  const dateMatches=q=>{
+    const value=orderDate(q);if(!value)return false;
+    const date=String(value).slice(0,10);
+    return (!from||date>=from)&&(!to||date<=to);
+  };
 
   useEffect(()=>{
     setStatus("");setReason("");setOther("");setDue("");setSale("");setError("");
   },[selected]);
-  useEffect(()=>{setLimit(30);},[view,term]);
+  useEffect(()=>{setLimit(30);},[view,term,from,to]);
+  useEffect(()=>{
+    if(!externalFilter)return;
+    setView(externalFilter.status||"vendue");
+    setFrom(externalFilter.from||CURRENT_CYCLE.start);
+    setTo(externalFilter.to||CURRENT_CYCLE.end);
+    setSelected(null);setLimit(30);setFeedback("");
+  },[externalFilter?.key]);
   const chooseOrder=id=>{
     setSelected(id);setError("");setFeedback("");
   };
@@ -135,15 +159,25 @@ export default function SalesFollowUpQueue({orders,request,refresh,canEdit,staff
   };
   return <section className="sfq" aria-label="Suivi simplifié des commandes">
     <header className="sfq-header sfq-header-compact">
-      <h2>📋 Commandes à traiter <span>({pendingCount})</span></h2>
+      <h2>📋 {view==="pending"?"Commandes à traiter":view==="all"?"Toutes les commandes":LABELS[view]||"Commandes"} <span>({sorted.length})</span></h2>
     </header>
     <div className="sfq-toolbar">
-      <label>Voir
+      <label>Statut
         <select value={view} onChange={e=>{setView(e.target.value);setSelected(null);}}>
-          <option value="pending">À traiter / à rappeler ({pendingCount})</option>
-          <option value="all">Toutes les commandes ({enriched.length})</option>
+          {STATUS_OPTIONS.map(([value,name])=><option key={value} value={value}>
+            {name}{value==="pending"?" ("+pendingCount+")":value==="all"?" ("+enriched.length+")":""}
+          </option>)}
         </select>
       </label>
+      <label>Du
+        <input type="date" value={from} max={to||undefined} onChange={e=>setFrom(e.target.value)}/>
+      </label>
+      <label>Au
+        <input type="date" value={to} min={from||undefined} onChange={e=>setTo(e.target.value)}/>
+      </label>
+      <button type="button" className="sfq-reset-period" onClick={()=>{setFrom(CURRENT_CYCLE.start);setTo(CURRENT_CYCLE.end);setView("pending");setSelected(null);}}>
+        Cycle actuel (18→17)
+      </button>
       <label>Rechercher
         <input type="search" placeholder="Numéro, client, campagne..." value={term}
           onChange={e=>setTerm(e.target.value)}/>
@@ -180,7 +214,7 @@ export default function SalesFollowUpQueue({orders,request,refresh,canEdit,staff
             </div>
           </article>;
         })}
-        {sorted.length===0&&<p className="sfq-empty">Aucune commande trouvée pour ces critères.</p>}
+        {sorted.length===0&&<p className="sfq-empty">Aucune commande trouvée pour ces critères et cette période.</p>}
         {sorted.length>limit&&<button type="button" className="sfq-more"
           onClick={()=>setLimit(n=>n+30)}>Afficher 30 autres ({sorted.length-limit} restantes)</button>}
       </div>
