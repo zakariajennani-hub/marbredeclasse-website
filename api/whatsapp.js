@@ -1,7 +1,194 @@
 import { resolveQuote, formatOrderSummary, approvedProductMedia, requestedMedia, requestedSummary, productPageUrl, buildAiInstructions } from "../lib/whatsappSales.js";
-import {queueCrmPush} from "../lib/crmPush.js";
+import { queueCrmPush } from "../lib/crmPush.js";
+import { hashIdentifier, normalizeWhatsAppPhone } from "../lib/antiAbuse.js";
+import { hashConfirmationToken } from "../lib/whatsappConfirmation.js";
+import { sendMetaLead } from "./save-quote.js";
 const SUPABASE_URL = process.env.SUPABASE_URL;
+
 const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
+
+function noContactIntent(text = "") {
+  const value = String(text || "").trim().toLowerCase();
+  return /^(stop|unsubscribe|désinscrire|desinscrire|arrêtez|arretez|ne me contactez plus|ne me recontactez plus)$/i.test(value) ||
+    /(?:je n['’]ai (?:rien|pas) demand[ée]|je n['’]ai pas pass[ée] cette commande|ce n['’]est pas moi|ne me recontactez pas|ne me contactez plus)/i.test(value) ||
+    /(?:لم أطلب|ما طلبتش|ما طلبت|لا أريد التواصل|لا تتصلوا بي|متعاودوش تتصلوا|ما تعاودوش تتصلوا)/i.test(value);
+}
+
+async function saveNoContactSuppression(from, source = "whatsapp_text", sourceQuoteId = null) {
+  const phone = normalizeWhatsAppPhone(from);
+  if (!phone) return false;
+  const phoneHash = hashIdentifier(phone, "phone");
+  const now = new Date().toISOString();
+
+  await supabaseRequest("crm_contact_suppressions?on_conflict=phone_hash", {
+    method: "POST",
+    prefer: "resolution=merge-duplicates,return=minimal",
+    body: JSON.stringify([{
+      phone_hash: phoneHash,
+      reason: "customer_requested_no_contact",
+      source,
+      source_quote_id: sourceQuoteId,
+      note: "Le destinataire indique ne pas être à l'origine de la demande ou demande à ne plus être contacté.",
+      active: true,
+      updated_at: now,
+    }]),
+  });
+
+  const patch = {
+    crm_status: "demande_contestee",
+    status: "cancelled",
+    crm_status_updated_at: now,
+    crm_do_not_contact: true,
+    assigned_to: null,
+    crm_assigned_at: null,
+    crm_assigned_by: null,
+    whatsapp_confirmation_token_hash: null,
+    whatsapp_confirmation_expires_at: null,
+    crm_note: "Le destinataire a contesté la demande ou demandé à ne plus être contacté. NE PAS RECONTACTER.",
+  };
+  await supabaseRequest(
+    "quote_requests?submission_phone_hash=eq." + encodeURIComponent(phoneHash) + "&crm_status=eq.demande_non_verifiee",
+    { method: "PATCH", prefer: "return=minimal", body: JSON.stringify(patch) }
+  );
+  if (sourceQuoteId) {
+    await supabaseRequest(
+      "quote_requests?id=eq." + encodeURIComponent(sourceQuoteId) + "&crm_status=eq.demande_non_verifiee",
+      { method: "PATCH", prefer: "return=minimal", body: JSON.stringify(patch) }
+    );
+  }
+  return true;
+}
+
+async function handleConfirmationPayload(from, payload) {
+  const match = /^MDC_(CONFIRM|NOT_REQUESTED):(\\d+):([A-Za-z0-9_-]{20,})$/.exec(String(payload || ""));
+  if (!match) return { handled: false };
+
+  const action = match[1];
+  const quoteId = Number(match[2]);
+  const tokenHash = hashConfirmationToken(match[3]);
+  const sender = normalizeWhatsAppPhone(from);
+  const now = new Date().toISOString();
+  const rows = await supabaseRequest(
+    "quote_requests?id=eq." + encodeURIComponent(quoteId) + "&select=*",
+    { method: "GET" }
+  );
+  const quote = rows?.[0];
+  if (!quote || !sender || normalizeWhatsAppPhone(quote.phone) !== sender ||
+      quote.crm_status !== "demande_non_verifiee" ||
+      quote.whatsapp_confirmation_token_hash !== tokenHash ||
+      !quote.whatsapp_confirmation_expires_at ||
+      new Date(quote.whatsapp_confirmation_expires_at).getTime() <= Date.now()) {
+    return { handled: true, valid: false };
+  }
+
+  if (action === "NOT_REQUESTED") {
+    await saveNoContactSuppression(from, "whatsapp_button", quote.id);
+    try {
+      await supabaseRequest("quote_crm_history", {
+        method: "POST",
+        prefer: "return=minimal",
+        body: JSON.stringify([{
+          quote_id: quote.id,
+          old_status: quote.crm_status,
+          new_status: "demande_contestee",
+          old_assigned_to: quote.assigned_to || null,
+          new_assigned_to: null,
+          changed_by: "Client via WhatsApp",
+          note: "Le destinataire a indiqué ne pas être à l'origine de cette demande. Ne pas recontacter.",
+        }]),
+      });
+    } catch (error) {
+      console.error("WHATSAPP CONTEST HISTORY", error?.message || error);
+    }
+    try {
+      await sendWhatsAppMessage(from, "Merci de nous avoir signalé cette erreur. Nous avons enregistré votre demande et ne vous recontacterons plus.");
+    } catch (error) {
+      console.error("WHATSAPP CONTEST ACK", error?.message || error);
+    }
+    try {
+      await queueCrmPush("manager", `contested:quote:${quote.id}`, "🚫 Demande contestée — ne pas contacter", `Demande N°${quote.id} contestée par le destinataire.`, "/admin/sales");
+    } catch (error) {
+      console.error("WHATSAPP CONTEST PUSH", error?.message || error);
+    }
+    return { handled: true, valid: true, action: "contested" };
+  }
+
+  const patch = {
+    crm_status: "confirmee",
+    status: "confirmed",
+    crm_status_updated_at: now,
+    whatsapp_confirmed_at: now,
+    whatsapp_confirmation_token_hash: null,
+    whatsapp_confirmation_expires_at: null,
+    assigned_to: "vendeuse_1",
+    crm_assigned_at: now,
+    crm_assigned_by: "Confirmation WhatsApp automatique",
+    crm_do_not_contact: false,
+  };
+  const updated = await supabaseRequest(
+    "quote_requests?id=eq." + encodeURIComponent(quote.id) +
+      "&crm_status=eq.demande_non_verifiee" +
+      "&whatsapp_confirmation_token_hash=eq." + encodeURIComponent(tokenHash) +
+      "&whatsapp_confirmation_expires_at=gt." + encodeURIComponent(now) +
+      "&select=*",
+    { method: "PATCH", prefer: "return=representation", body: JSON.stringify(patch) }
+  );
+  const saved = updated?.[0];
+  if (!saved) return { handled: true, valid: false };
+
+  try {
+    await supabaseRequest("quote_crm_history", {
+      method: "POST",
+      prefer: "return=minimal",
+      body: JSON.stringify([{
+        quote_id: saved.id,
+        old_status: quote.crm_status,
+        new_status: "confirmee",
+        old_assigned_to: quote.assigned_to || null,
+        new_assigned_to: "vendeuse_1",
+        changed_by: "Client via WhatsApp",
+        note: "Le client a confirmé sa demande depuis le message WhatsApp.",
+      }]),
+    });
+  } catch (error) {
+    console.error("WHATSAPP CONFIRM HISTORY", error?.message || error);
+  }
+
+  if (saved.marketing_consent === true && saved.meta_lead_event_id && !saved.meta_lead_sent_at) {
+    try {
+      const result = await sendMetaLead({ quote: saved, eventId: saved.meta_lead_event_id, consent: true });
+      if (result.sent) {
+        await supabaseRequest("quote_requests?id=eq." + encodeURIComponent(saved.id), {
+          method: "PATCH",
+          prefer: "return=minimal",
+          body: JSON.stringify({ meta_lead_sent_at: new Date().toISOString(), meta_lead_error: null }),
+        });
+      }
+    } catch (error) {
+      console.error("CONFIRMED META LEAD ERROR", error?.message || error);
+      await supabaseRequest("quote_requests?id=eq." + encodeURIComponent(saved.id), {
+        method: "PATCH",
+        prefer: "return=minimal",
+        body: JSON.stringify({ meta_lead_error: String(error?.message || error).slice(0, 500) }),
+      }).catch(() => null);
+    }
+  }
+
+  try {
+    await queueCrmPush("manager", `confirmed:quote:${saved.id}:manager`, "✅ Demande confirmée sur WhatsApp", `Commande N°${saved.id} · ${saved.client_name || saved.name || "Client"} · ${saved.product_name}`, "/admin/sales");
+    await queueCrmPush("vendeuse_1", `confirmed:quote:${saved.id}:vendeuse_1`, "📥 Nouvelle commande confirmée", `Commande N°${saved.id} · ${saved.client_name || saved.name || "Client"} · ${saved.product_name}`, "/admin/sales");
+  } catch (error) {
+    console.error("WHATSAPP CONFIRMED PUSH", error?.message || error);
+  }
+  try {
+    await upsertConversation(from, saved.client_name || saved.name || null);
+    await sendWhatsAppMessage(from, "Merci, votre demande est confirmée. Notre équipe MARBRE DE CLASSE vous contactera pour vous donner les informations complémentaires.");
+    await saveMessage(from, "assistant", "Demande N°" + saved.id + " confirmée depuis le bouton WhatsApp.");
+  } catch (error) {
+    console.error("WHATSAPP CONFIRM ACK", error?.message || error);
+  }
+  return { handled: true, valid: true, action: "confirmed" };
+}
 
 export default async function handler(req, res) {
   if (req.method === "GET") {
@@ -52,6 +239,27 @@ export default async function handler(req, res) {
       if (!from) {
         console.log("NO SENDER FOUND");
         return res.status(200).json({ ok: true, type: "no_sender" });
+      }
+
+      const buttonPayload = message?.button?.payload || message?.interactive?.button_reply?.id || "";
+      if (String(buttonPayload).startsWith("MDC_")) {
+        const handled = await handleConfirmationPayload(from, buttonPayload);
+        return res.status(200).json({ ok: true, type: handled.action || "confirmation", valid: handled.valid !== false });
+      }
+
+      if (noContactIntent(text)) {
+        const pending = await supabaseRequest(
+          "quote_requests?submission_phone_hash=eq." + encodeURIComponent(hashIdentifier(normalizeWhatsAppPhone(from), "phone")) +
+            "&crm_status=eq.demande_non_verifiee&select=id&order=created_at.desc&limit=1",
+          { method: "GET" }
+        );
+        await saveNoContactSuppression(from, "whatsapp_text", pending?.[0]?.id || null);
+        try {
+          await sendWhatsAppMessage(from, "Merci de nous l'avoir signalé. Nous avons enregistré votre demande et ne vous recontacterons plus.");
+        } catch (error) {
+          console.error("WHATSAPP STOP ACK", error?.message || error);
+        }
+        return res.status(200).json({ ok: true, type: "no_contact" });
       }
 
       // Resolve only the quote belonging to this sender; never reveal an order by ID alone.
