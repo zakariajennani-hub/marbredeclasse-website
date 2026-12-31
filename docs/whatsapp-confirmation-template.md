@@ -53,3 +53,10 @@ The public `marbredeclasse.shop/offers/14` landing page is not attached to the `
 - `turnstile_token`
 
 Do not send the WhatsApp confirmation message unless explicit contact consent is true. Requests without consent must not be assigned to sales staff or sent to Meta as Leads.
+
+If the external landing page continues sending order details to the Telegram group for ingestion by `api/telegram-shop-webhook`, include these explicit fields in the Telegram message:
+- `Consentement WhatsApp : Oui` only when the visitor ticked the unchecked consent box; otherwise send `Non`.
+- `Device ID : <random first-party UUID>` (never a raw fingerprint).
+- `Turnstile token : <single-use token>` so the server can verify it before importing the request.
+
+Do not include a raw IP address in the Telegram message. The current Telegram importer hashes the device ID and applies phone/device rate limits; the main website API additionally hashes the server-observed IP.
