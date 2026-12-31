@@ -103,7 +103,7 @@ async function saveLegacyOffer14(req, res, body) {
   const productCategory = clean(body.product_category, 160);
   const order = body.order_data;
 
-  if (!clientName || !city || !/^\\+?[0-9\\s().-]{9,20}$/.test(phone) ||
+  if (!clientName || !city || !/^\+?[0-9\s().-]{9,20}$/.test(phone) ||
       !productName || !order || typeof order !== "object" || Array.isArray(order) ||
       !Number.isFinite(totalPrice) || totalPrice < 0 || totalPrice > 100000000) {
     return res.status(400).json({ success: false, error: "Données du devis invalides." });
