@@ -97,7 +97,7 @@ export default function FaridaSalesProgress({request,onOpenSales,onPeriodChange,
         </div>
         <div className="fsp-figures">
           <strong>{money(data.revenue)}</strong>
-          <span>de {money(data.target)}</span>
+          <span className="fsp-revenue-count">{data.sales_count} commande(s) vendue(s) dans cette période · sur {money(data.target)}</span>
           <div className="fsp-bar"><div style={{width:ringPercent+"%"}}/></div>
           <p><b>{money(data.remaining)}</b> pour atteindre la prime</p>
           <small>{data.sales_count} vente(s) comptabilisées dans la période sélectionnée</small>
@@ -109,6 +109,7 @@ export default function FaridaSalesProgress({request,onOpenSales,onPeriodChange,
         onClick={()=>onOpenSales?.(from,to)}
         onKeyDown={e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();onOpenSales?.(from,to);}}}>
         <div><strong>Évolution cumulée des ventes</strong><small>{prettyDate(from)} → {prettyDate(to)} · Cliquez pour voir les commandes de cette période</small></div>
+        {data.undated_sales_count>0&&<p className="fsp-undated-note">{data.undated_sales_count} vente(s) incluse(s) sans date exacte de vente. La courbe utilise la date de réception lorsqu’elle est disponible dans cette période, sinon le dernier jour.</p>}
         <svg viewBox="0 0 600 140" role="img" aria-label={"Courbe du chiffre d'affaires de "+from+" à "+to}>
           <line x1="20" y1="125" x2="580" y2="125" stroke="#d8d1c6" strokeWidth="1.3"/>
           <line x1="20" y1="22" x2="580" y2="22" stroke="#decfb9" strokeWidth="1" strokeDasharray="5 5"/>
