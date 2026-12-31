@@ -557,11 +557,11 @@ export default async function handler(req,res) {
           const contestPatch={crm_status:"demande_contestee",status:"cancelled",crm_status_updated_at:now,crm_do_not_contact:true,
             assigned_to:null,crm_assigned_at:null,crm_assigned_by:null,whatsapp_confirmation_token_hash:null,whatsapp_confirmation_expires_at:null};
           await db.from("quote_requests").update({crm_do_not_contact:true}).eq("submission_phone_hash",phoneHash).eq("crm_source","site");
-          await db.from("quote_requests").update(contestPatch).eq("submission_phone_hash",phoneHash).in("crm_status",openStatuses);
+          await db.from("quote_requests").update(contestPatch).eq("submission_phone_hash",phoneHash).eq("crm_source","site").in("crm_status",openStatuses);
           const variants=[normalized,"+"+normalized,"0"+normalized.slice(3),"+212"+normalized.slice(3)];
           const phoneFilter=variants.map(value=>"phone.eq."+value).join(",");
           await db.from("quote_requests").update({crm_do_not_contact:true}).eq("crm_source","site").or(phoneFilter);
-          await db.from("quote_requests").update(contestPatch).or(phoneFilter).in("crm_status",openStatuses);
+          await db.from("quote_requests").update(contestPatch).eq("crm_source","site").or(phoneFilter).in("crm_status",openStatuses);
         }
       }
       if(status==="vendue") {
