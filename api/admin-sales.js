@@ -128,7 +128,13 @@ export default async function handler(req,res) {
       if(action==="metrics")return res.status(200).json({success:true,metrics:await metrics(actor,from,to)});
       if(action==="farida_progress") {
         if(actor.role!=="manager"&&actor.role!=="vendeuse_1")return bad(res,"Accès refusé",403);
-        const cycle=salesCycleForToday();
+        const currentCycle=salesCycleForToday();
+        const selectedStart=from||currentCycle.start;
+        const selectedEnd=to||currentCycle.end;
+        const isStandardCycle=(selectedStart==="2026-11-17"&&selectedEnd==="2026-12-17")||
+          (/^\\d{4}-\\d{2}-18$/.test(selectedStart)&&
+           new Date(Date.UTC(Number(selectedStart.slice(0,4)),Number(selectedStart.slice(5,7)),17)).toISOString().slice(0,10)===selectedEnd);
+        const cycle={start:selectedStart,end:selectedEnd};
         const {data:staff,error:staffError}=await db.from("whatsapp_staff").select("monthly_target,display_name")
           .eq("slot","vendeuse_1").single();
         if(staffError)throw staffError;
@@ -136,13 +142,16 @@ export default async function handler(req,res) {
           .select("id,crm_sales_cycle_start,crm_historical_sale,sale_date,sale_amount,converted_to_sale,assigned_to")
           .eq("assigned_to","vendeuse_1").eq("converted_to_sale",true).limit(10000);
         if(salesError)throw salesError;
-        const current=(quotes||[]).filter(q=>saleCycleStart(q)===cycle.start&&
-          q.sale_amount!==null&&Number(q.sale_amount)>0);
+        const current=(quotes||[]).filter(q=>{
+          if(q.sale_amount===null||Number(q.sale_amount)<=0||!q.sale_date)return false;
+          const saleDay=moroccoDateOf(q.sale_date);
+          if(isStandardCycle)return saleCycleStart(q)===cycle.start;
+          return saleDay>=cycle.start&&saleDay<=cycle.end;
+        });
         const revenue=Math.round(current.reduce((sum,q)=>sum+Number(q.sale_amount),0)*100)/100;
         const target=Number(staff.monthly_target||100000);
         const dailyTotals={};
         for(const q of current){
-          if(!q.sale_date)continue;
           const date=moroccoDateOf(q.sale_date);
           dailyTotals[date]=(dailyTotals[date]||0)+Number(q.sale_amount);
         }
@@ -150,9 +159,10 @@ export default async function handler(req,res) {
         const trend=[];
         let running=0;
         let cursor=new Date(cycle.start+"T12:00:00Z");
-        for(let n=0;n<40;n++){
+        const lastDay=cycle.end<today?cycle.end:today;
+        for(let n=0;n<370;n++){
           const date=cursor.toISOString().slice(0,10);
-          if(date>today||date>cycle.end)break;
+          if(date>lastDay)break;
           running+=dailyTotals[date]||0;
           trend.push({date,amount:Math.round(running*100)/100});
           cursor=new Date(cursor.getTime()+86400000);
