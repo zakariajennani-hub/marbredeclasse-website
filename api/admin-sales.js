@@ -63,6 +63,7 @@ function safeQuote(q) {
     whatsapp_confirmation_sent_at:q.whatsapp_confirmation_sent_at||null,
     whatsapp_confirmed_at:q.whatsapp_confirmed_at||null,
     whatsapp_confirmation_error:q.whatsapp_confirmation_error||null,
+    whatsapp_confirmation_enabled:Boolean(q.submission_phone_hash),
     crm_follow_up_date:q.crm_follow_up_date,crm_rejection_reason:q.crm_rejection_reason,crm_rejection_other:q.crm_rejection_other,
     crm_note:q.crm_note,created_at:q.created_at,crm_assigned_at:q.crm_assigned_at,
     sale_amount:q.sale_amount,sale_date:q.sale_date,converted_to_sale:q.converted_to_sale,
@@ -511,7 +512,7 @@ export default async function handler(req,res) {
         return bad(res,"Ce numéro est sur la liste de non-contact. Ne le réactivez pas depuis cette fiche.",409);
       if(old.crm_status==="demande_non_verifiee" && !["demande_non_verifiee","demande_contestee"].includes(status) && !old.whatsapp_confirmed_at)
         return bad(res,"Attendez la confirmation du client sur WhatsApp avant toute attribution ou appel.",409);
-      if(["demande_non_verifiee","demande_contestee"].includes(status) && old.crm_source!=="site")
+      if(["demande_non_verifiee","demande_contestee"].includes(status) && (old.crm_source!=="site" || !old.submission_phone_hash))
         return bad(res,"Ces statuts de vérification sont réservés aux demandes de marbredeclasse.com.",403);
       if(status==="demande_contestee" && actor.role!=="manager")
         return bad(res,"Seul le directeur peut enregistrer une demande contestée.",403);
@@ -558,10 +559,7 @@ export default async function handler(req,res) {
             assigned_to:null,crm_assigned_at:null,crm_assigned_by:null,whatsapp_confirmation_token_hash:null,whatsapp_confirmation_expires_at:null};
           await db.from("quote_requests").update({crm_do_not_contact:true}).eq("submission_phone_hash",phoneHash).eq("crm_source","site");
           await db.from("quote_requests").update(contestPatch).eq("submission_phone_hash",phoneHash).eq("crm_source","site").in("crm_status",openStatuses);
-          const variants=[normalized,"+"+normalized,"0"+normalized.slice(3),"+212"+normalized.slice(3)];
-          const phoneFilter=variants.map(value=>"phone.eq."+value).join(",");
-          await db.from("quote_requests").update({crm_do_not_contact:true}).eq("crm_source","site").or(phoneFilter);
-          await db.from("quote_requests").update(contestPatch).eq("crm_source","site").or(phoneFilter).in("crm_status",openStatuses);
+          // Only rows created by the new .com verification flow carry this fingerprint.
         }
       }
       if(status==="vendue") {
