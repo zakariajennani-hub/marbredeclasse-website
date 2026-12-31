@@ -3,6 +3,8 @@ import { useCallback,useEffect,useMemo,useState } from "react";
 import { Link } from "react-router-dom";
 import SalesAlerts from "./SalesAlerts";
 import SalesFollowUpQueue from "../components/SalesFollowUpQueue";
+import DirectSaleForm from "../components/DirectSaleForm";
+import SalesChannelSummary from "../components/SalesChannelSummary";
 import { MOROCCO_CITIES, CRM_PRODUCTS } from "../data/moroccoCities";
 import "./AdminSalesPage.css";
 
@@ -74,6 +76,15 @@ const SourceBadges=({order})=>{
   </span>;
 };
 
+const getSaleCategory=q=>{
+  if(!q.converted_to_sale)return null;
+  if(["ad","organic","direct"].includes(q.crm_sale_origin))return q.crm_sale_origin;
+  if(q.crm_ad_campaign||q.crm_ad_id||q.has_google_click||q.has_meta_click||
+     q.gclid||q.fbclid||q.fbc||adPlatform(q)!=="unknown")return "ad";
+  if(["showroom","recommandation","telephone","autre","instagram_story","instagram_dm","whatsapp"].includes(q.crm_source))return "direct";
+  return "organic";
+};
+const SALE_CATEGORIES=[["ad","📣 Vente via publicité"],["organic","🌐 Vente organique"],["direct","🏬 Vente directe"]];
 const emptyLead={name:"",phone:"",city:"",product_name:"",total_price:"",source:"recommandation",source_detail:"",note:""};
 const formFrom=q=>({status:q?.crm_status||"nouveau",assigned_to:q?.assigned_to||"",follow_up_date:q?.crm_follow_up_date||"",
   rejection_reason:q?.crm_rejection_reason||"",rejection_other:q?.crm_rejection_other||"",note:q?.crm_note||"",sale_amount:q?.sale_amount==null?"":String(q.sale_amount)});
@@ -87,6 +98,7 @@ export default function AdminSalesPage(){
   const [sourceFilter,setSourceFilter]=useState("all"),[ownerFilter,setOwnerFilter]=useState("all"),[statusFilter,setStatusFilter]=useState("all");
   const [siteFilter,setSiteFilter]=useState("all"),[adFilter,setAdFilter]=useState("all");
   const [adNameFilter,setAdNameFilter]=useState("");
+  const [saleCategoryFilter,setSaleCategoryFilter]=useState("all"),[salesRevision,setSalesRevision]=useState(0);
   const [search,setSearch]=useState(""),[from,setFrom]=useState(""),[to,setTo]=useState(""),[dateBasis,setDateBasis]=useState(()=>{if(localStorage.getItem(ADMIN_KEY))return "received";try{return JSON.parse(sessionStorage.getItem(STAFF_KEY)||"null")?.staff?.slot==="vendeuse_1"?"received":"assigned";}catch{return "assigned";}});
   const [newLead,setNewLead]=useState(emptyLead),[showCreate,setShowCreate]=useState(false),[busy,setBusy]=useState(false);
   const [newImage,setNewImage]=useState(""),[detailImage,setDetailImage]=useState(null);
@@ -182,11 +194,12 @@ export default function AdminSalesPage(){
       &&(sourceFilter==="all"||q.crm_source===sourceFilter)
       &&(siteFilter==="all"||originSite(q)===siteFilter)
       &&(adFilter==="all"||adPlatform(q)===adFilter)
+      &&(saleCategoryFilter==="all"||getSaleCategory(q)===saleCategoryFilter)
       &&(!adNameFilter.trim()||[q.crm_ad_name,q.crm_campaign_name,q.crm_campaign_utm_label]
         .filter(Boolean).some(value=>String(value).toLocaleLowerCase("fr")
           .includes(adNameFilter.trim().toLocaleLowerCase("fr"))))
       &&(ownerFilter==="all"||q.assigned_to===ownerFilter||(ownerFilter==="none"&&!q.assigned_to));
-  }),[orders,search,statusFilter,sourceFilter,siteFilter,adFilter,adNameFilter,ownerFilter]);
+  }),[orders,search,statusFilter,sourceFilter,siteFilter,adFilter,saleCategoryFilter,adNameFilter,ownerFilter]);
   async function login(e){
     e.preventDefault();setError("");
     try{
@@ -340,6 +353,7 @@ export default function AdminSalesPage(){
       const msg={envoye:"Conversion Purchase reçue par Meta.",deja_envoye:"Conversion déjà envoyée.",sans_consentement:"Aucune conversion Meta : consentement absent.",origine_manuelle:"Commande manuelle : aucune conversion Meta envoyée.",en_cours:"Conversion Meta déjà en traitement.",erreur:"Envoi Meta non confirmé."};
       setNotice("Suivi enregistré. "+(msg[d.meta]||"")+(d.googleWarning?" "+d.googleWarning:"")+(d.metaWarning?" "+d.metaWarning:""));
       await Promise.all([fetchOrders(),fetchMetrics(),choose({id:chosen.id})]);
+      if(form.status==="vendue")setSalesRevision(r=>r+1);
     }catch(e){setError(e.message);}
     finally{setBusy(false);}
   }
@@ -449,6 +463,8 @@ export default function AdminSalesPage(){
       canEdit={q=>isManager||q.assigned_to===role}
       staffName={staff?.staff?.display_name||"FARIDA"}
     />}
+    <DirectSaleForm request={request} productSuggestions={CRM_PRODUCTS}
+      onSaved={async()=>{await Promise.all([fetchOrders(),fetchMetrics()]);setSalesRevision(v=>v+1);}}/>
     <SalesAlerts headers={headers} role={role}/>
     <div className="sales-performance">
       {metrics.map(m=><article key={m.slot}>
@@ -463,6 +479,7 @@ export default function AdminSalesPage(){
       {!metrics.length&&<p>Aucun compte commercial actif configuré.</p>}
     </div>
 
+    {isManager&&<SalesChannelSummary request={request} from={from} to={to} revision={salesRevision}/>}
     {isManager&&<CampaignReport orders={orders} from={from} to={to} dateBasis={dateBasis}/>}
     {isManager&&<details className="sales-targets">
       <summary>⚙️ Objectifs, primes et dates de début des vendeuses</summary>
@@ -524,6 +541,12 @@ export default function AdminSalesPage(){
       <label>Canal<select value={sourceFilter} onChange={e=>setSourceFilter(e.target.value)}><option value="all">Tous les canaux</option>{SOURCES.map(([v,n])=><option key={v} value={v}>{n}</option>)}</select></label>
       <label>Site de commande<select value={siteFilter} onChange={e=>setSiteFilter(e.target.value)}><option value="all">Tous les sites</option><option value="com">MARBREDECLASSE.COM</option><option value="shop">MARBREDECLASSE.SHOP</option><option value="other">Autres canaux</option></select></label>
       <label>Origine publicitaire<select value={adFilter} onChange={e=>setAdFilter(e.target.value)}><option value="all">Toutes les publicités</option><option value="meta">Meta Ads</option><option value="google">Google Ads</option><option value="unknown">Non identifiée</option></select></label>
+      {isManager&&<label>Type de vente
+        <select value={saleCategoryFilter} onChange={e=>setSaleCategoryFilter(e.target.value)}>
+          <option value="all">Toutes les commandes / ventes</option>
+          {SALE_CATEGORIES.map(([value,name])=><option key={value} value={value}>{name}</option>)}
+        </select>
+      </label>}
       <label>Nom de l'annonce / Campagne
         <input type="search" list="sales-known-ad-names" value={adNameFilter}
           onChange={e=>setAdNameFilter(e.target.value)} placeholder="Rechercher ou choisir une campagne..."
@@ -536,7 +559,7 @@ export default function AdminSalesPage(){
       <label>Filtrer selon<select value={dateBasis} onChange={e=>setDateBasis(e.target.value)}><option value="assigned">Date d'attribution</option><option value="received">Date de réception</option></select></label>
       <label>Du<input type="date" value={from} onChange={e=>setFrom(e.target.value)}/></label>
       <label>Au<input type="date" min={from||undefined} value={to} onChange={e=>setTo(e.target.value)}/></label>
-      <button type="button" onClick={()=>{setFrom("");setTo("");setSearch("");setStatusFilter("all");setSourceFilter("all");setSiteFilter("all");setAdFilter("all");setAdNameFilter("");setOwnerFilter("all");}}>Effacer les filtres</button>
+      <button type="button" onClick={()=>{setFrom("");setTo("");setSearch("");setStatusFilter("all");setSourceFilter("all");setSiteFilter("all");setAdFilter("all");setSaleCategoryFilter("all");setAdNameFilter("");setOwnerFilter("all");}}>Effacer les filtres</button>
     </section>
     <div className="sales-grid">
       <aside className="sales-order-list">
@@ -547,6 +570,9 @@ export default function AdminSalesPage(){
           {q.total_price!=null&&<small>Produit : {money(q.total_price)}{q.crm_shipping_fee!=null?" · Livraison : "+money(q.crm_shipping_fee):""}</small>}
           {q.total_price!=null&&q.crm_shipping_fee!=null&&<strong className="sales-order-total">Total : {money(Number(q.total_price)+Number(q.crm_shipping_fee))}</strong>}
           <SourceBadges order={q}/>
+          {getSaleCategory(q)&&<span className={"sales-sale-category sales-sale-category-"+getSaleCategory(q)}>
+            {label(SALE_CATEGORIES,getSaleCategory(q))}
+          </span>}
           <small>{q.assigned_to?label(OWNERS,q.assigned_to):"🔒 Non attribué"}</small>
           <small>Reçue : {q.created_at?new Date(q.created_at).toLocaleString("fr-FR"):"—"}</small>
           {q.crm_assigned_at&&<small>Attribuée : {new Date(q.crm_assigned_at).toLocaleString("fr-FR")}</small>}
