@@ -10,11 +10,11 @@ const makePeriods=()=>{
   let cursor=new Date(current.start+"T12:00:00Z");
   for(let i=0;i<12;i++){
     const start=cursor.toISOString().slice(0,10);
-    const end=new Date(Date.UTC(cursor.getUTCFullYear(),cursor.getUTCMonth()+1,17)).toISOString().slice(0,10);
-    options.push({value:start,from:start,to:end,label:prettyDate(start)+" → "+prettyDate(end)+" (18→17)"});
-    cursor=new Date(Date.UTC(cursor.getUTCFullYear(),cursor.getUTCMonth()-1,18,12));
+    const end=new Date(Date.UTC(cursor.getUTCFullYear(),cursor.getUTCMonth()+1,16)).toISOString().slice(0,10);
+    options.push({value:start,from:start,to:end,label:prettyDate(start)+" → "+prettyDate(end)+" (17→16)"});
+    cursor=new Date(Date.UTC(cursor.getUTCFullYear(),cursor.getUTCMonth()-1,17,12));
   }
-  options.push({value:"historical-launch",from:"2026-11-17",to:"2026-12-17",label:"17 nov. → 17 déc. 2026 · historique"});
+  options.push({value:"historical-launch",from:"2026-11-17",to:"2026-12-16",label:"17 nov. → 16 déc. 2026 · historique"});
   return options;
 };
 const PERIODS=makePeriods();
@@ -86,7 +86,7 @@ export default function FaridaSalesProgress({request,onOpenSales,onPeriodChange,
       <label>Au
         <input type="date" value={to} min={from} onChange={e=>updatePeriod(from,e.target.value)}/>
       </label>
-      <button type="button" onClick={()=>updatePeriod(initial.start,initial.end)}>Cycle actuel (18→17)</button>
+      <button type="button" onClick={()=>updatePeriod(initial.start,initial.end)}>Cycle actuel (17→16)</button>
     </div>
     {loading&&!data&&<p>Calcul du chiffre d'affaires…</p>}
     {error&&<p role="alert" className="fsp-error">{error}</p>}
@@ -120,8 +120,8 @@ export default function FaridaSalesProgress({request,onOpenSales,onPeriodChange,
         </svg>
         <div className="fsp-graph-dates"><span>{prettyDate(from)}</span><span>{prettyDate(to)}</span></div>
       </div>
-      {from==="2026-11-17"&&to==="2026-12-17"&&<details className="fsp-previous" open>
-        <summary>📁 Cycle historique : 17 nov. – 17 déc. 2026</summary>
+      {from==="2026-11-17"&&to==="2026-12-16"&&<details className="fsp-previous" open>
+        <summary>📁 Cycle historique : 17 nov. – 16 déc. 2026</summary>
         <p><strong>{data.historical.recorded_sales} ventes historiques</strong> enregistrées séparément.</p>
         {data.historical.manager_attested_goal_met&&<p>✅ Le directeur a confirmé l'atteinte de l'objectif précédent de {money(100000)}. Prime à valider selon les règles de l'entreprise.</p>}
         {data.historical.amounts_pending>0&&<p>Montants individuels à compléter : {data.historical.amounts_pending}. Aucun montant estimé n'a été ajouté au CA.</p>}
