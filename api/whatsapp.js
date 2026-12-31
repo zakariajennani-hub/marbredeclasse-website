@@ -44,7 +44,6 @@ async function saveNoContactSuppression(from, source = "whatsapp_text", sourceQu
     crm_assigned_by: null,
     whatsapp_confirmation_token_hash: null,
     whatsapp_confirmation_expires_at: null,
-    crm_note: "Le destinataire a contesté la demande ou demandé à ne plus être contacté. NE PAS RECONTACTER.",
   };
   await supabaseRequest(
     "quote_requests?submission_phone_hash=eq." + encodeURIComponent(phoneHash) + "&crm_status=eq.demande_non_verifiee",
@@ -248,8 +247,10 @@ export default async function handler(req, res) {
       }
 
       if (noContactIntent(text)) {
+        const normalizedSender = normalizeWhatsAppPhone(from);
+        if (!normalizedSender) return res.status(200).json({ ok: true, type: "invalid_sender" });
         const pending = await supabaseRequest(
-          "quote_requests?submission_phone_hash=eq." + encodeURIComponent(hashIdentifier(normalizeWhatsAppPhone(from), "phone")) +
+          "quote_requests?submission_phone_hash=eq." + encodeURIComponent(hashIdentifier(normalizedSender, "phone")) +
             "&crm_status=eq.demande_non_verifiee&select=id&order=created_at.desc&limit=1",
           { method: "GET" }
         );
