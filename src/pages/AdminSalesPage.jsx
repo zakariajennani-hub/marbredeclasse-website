@@ -380,6 +380,25 @@ export default function AdminSalesPage(){
     </form>
   </main>;
 
+  // The staff sales workspace is intentionally one-screen: direct sales and pending orders only.
+  // Manager and other users retain their full CRM dashboard.
+  if(faridaSharedView)return <main className="sales-page sales-page-farida">
+    {error&&<div role="alert" className="sales-error">{error}</div>}
+    {notice&&<div role="status" className="sales-notice">{notice}</div>}
+    <DirectSaleForm request={request} productSuggestions={CRM_PRODUCTS}
+      onSaved={async()=>{await Promise.all([fetchOrders(),fetchMetrics()]);setSalesRevision(v=>v+1);}}/>
+    <SalesFollowUpQueue
+      orders={orders} request={request}
+      refresh={()=>Promise.all([fetchOrders(),fetchMetrics()])}
+      canEdit={q=>q.assigned_to===role}
+      staffName={staff?.staff?.display_name||"FARIDA"}
+    />
+    <div className="sales-farida-footer">
+      <button type="button" onClick={()=>{fetchOrders();fetchMetrics();}}>Actualiser</button>
+      <button type="button" onClick={logout}>Déconnexion</button>
+    </div>
+  </main>;
+
   return <main className="sales-page">
     <header className="sales-page-header">
       <div><small>MARBRE DE CLASSE · CRM</small><h1>Commandes & performance</h1><p>{isManager?"Répartition des nouveaux contacts et pilotage des vendeuses.":faridaSharedView?"Toutes vos commandes, anciennes et nouvelles. Mettez à jour leur statut après chaque contact.":"Vos commandes attribuées, rappels et chiffre d'affaires."}</p></div>
