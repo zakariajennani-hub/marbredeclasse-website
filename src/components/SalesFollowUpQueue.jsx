@@ -26,11 +26,11 @@ const makeCycleOptions=()=>{
   let cursor=new Date(CURRENT_CYCLE.start+"T12:00:00Z");
   for(let i=0;i<12;i++){
     const start=cursor.toISOString().slice(0,10);
-    const end=new Date(Date.UTC(cursor.getUTCFullYear(),cursor.getUTCMonth()+1,17)).toISOString().slice(0,10);
-    options.push({value:start,from:start,to:end,label:start+" → "+end+" (18→17)"});
-    cursor=new Date(Date.UTC(cursor.getUTCFullYear(),cursor.getUTCMonth()-1,18,12));
+    const end=new Date(Date.UTC(cursor.getUTCFullYear(),cursor.getUTCMonth()+1,16)).toISOString().slice(0,10);
+    options.push({value:start,from:start,to:end,label:start+" → "+end+" (17→16)"});
+    cursor=new Date(Date.UTC(cursor.getUTCFullYear(),cursor.getUTCMonth()-1,17,12));
   }
-  options.push({value:"historical-launch",from:"2026-11-17",to:"2026-12-17",label:"17/11/2026 → 17/12/2026 · période historique"});
+  options.push({value:"historical-launch",from:"2026-11-17",to:"2026-12-16",label:"17/11/2026 → 16/12/2026 · période historique"});
   return options;
 };
 const CYCLE_OPTIONS=makeCycleOptions();
@@ -87,8 +87,7 @@ export default function SalesFollowUpQueue({orders,request,refresh,canEdit,staff
   const pendingCount=enriched.filter(needsFollowUp).length;
   const closedCount=enriched.length-pendingCount;
   const today=day();
-  const standardCycle=(from==="2026-11-17"&&to==="2026-12-17")||
-    (from.slice(-3)==="-18"&&salesCycleForDay(from).end===to);
+  const standardCycle=from.slice(-3)==="-17"&&salesCycleForDay(from).end===to;
   const salePeriodDate=q=>{
     if(standardCycle)return q.crm_sales_cycle_start||saleCycleStart(q)||null;
     return q.sale_date?moroccoDateOf(q.sale_date):null;
@@ -225,7 +224,7 @@ export default function SalesFollowUpQueue({orders,request,refresh,canEdit,staff
         <input type="date" value={to} min={from||undefined} onChange={e=>{setTo(e.target.value);setPeriodPreset("custom");onPeriodChange?.(from,e.target.value);}}/>
       </label>
       <button type="button" className="sfq-reset-period" onClick={()=>{setFrom(CURRENT_CYCLE.start);setTo(CURRENT_CYCLE.end);setPeriodPreset(CURRENT_CYCLE.start);setView("all");setSelected(null);onPeriodChange?.(CURRENT_CYCLE.start,CURRENT_CYCLE.end);}}>
-        Cycle actuel (18→17)
+        Cycle actuel (17→16)
       </button>
       <label>Rechercher
         <input type="search" placeholder="Numéro, client, campagne..." value={term}
