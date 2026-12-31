@@ -1,14 +1,28 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { hasMarketingConsent, hasLimitedMeasurement, trackLead, trackWhatsAppClick } from "../utils/analytics";
+import { hasMarketingConsent } from "../utils/analytics";
 import { MeasurementStatus } from "../components/MeasurementPreferences";
 import { createEventId, getTracking } from "../utils/quoteTracking";
 import { readQuoteOrder } from "../utils/normalizeQuoteOrder";
-import buildWhatsAppMessage from "../utils/buildWhatsAppMessage";
+import TurnstileWidget from "../components/TurnstileWidget";
 import "./QuoteRequestPage.css";
 
-const WA_NUMBER = "212715703927";
 const KEY = "marbre_last_quote_request";
+const DEVICE_KEY = "mdc_quote_device_id";
+const TURNSTILE_SITE_KEY = import.meta.env.VITE_TURNSTILE_SITE_KEY || "";
+
+function getDeviceId() {
+  try {
+    let value = localStorage.getItem(DEVICE_KEY);
+    if (!value) {
+      value = crypto.randomUUID();
+      localStorage.setItem(DEVICE_KEY, value);
+    }
+    return value;
+  } catch {
+    return crypto.randomUUID();
+  }
+}
 
 export default function QuoteRequestPage() {
   const navigate = useNavigate();
@@ -18,8 +32,11 @@ export default function QuoteRequestPage() {
   const [order, setOrder] = useState(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [formError, setFormError] = useState("");
-  const [waFallback, setWaFallback] = useState("");
   const [contactConsent, setContactConsent] = useState(false);
+  const [turnstileToken, setTurnstileToken] = useState("");
+  const [honeypot, setHoneypot] = useState("");
+  const [formStartedAt] = useState(() => Date.now());
+  const [submissionDeviceId] = useState(() => getDeviceId());
 
   useEffect(() => {
     const saved = readQuoteOrder();
@@ -32,7 +49,11 @@ export default function QuoteRequestPage() {
   const updateClient = (field, value) =>
     setClient((prev) => ({ ...prev, [field]: value }));
 
-  const handleWhatsAppQuoteClick = async () => {
+  const handleTurnstileToken = useCallback((token) => {
+    setTurnstileToken(token || "");
+  }, []);
+
+  const handleSubmitQuote = async () => {
     if (isSubmitting) return;
 
     if (!order) {
@@ -43,13 +64,18 @@ export default function QuoteRequestPage() {
     const fullName = client.fullName.trim();
     const phone = client.phone.trim();
     const city = client.city.trim();
-    if (!fullName || !city || !/^\+?[0-9\s().-]{9,20}$/.test(phone)) {
-      setFormError("Veuillez indiquer votre nom, un numéro de téléphone valide et votre ville.");
+    if (!fullName || !city || !/^\\+?[0-9\\s().-]{9,20}$/.test(phone)) {
+      setFormError("Veuillez indiquer votre nom, un numéro WhatsApp marocain valide et votre ville.");
       return;
     }
 
     if (!contactConsent) {
-      setFormError("Veuillez accepter que nous vous contactions au sujet de votre demande.");
+      setFormError("Veuillez accepter de recevoir le message de confirmation sur WhatsApp.");
+      return;
+    }
+
+    if (TURNSTILE_SITE_KEY && !turnstileToken) {
+      setFormError("Veuillez terminer la vérification de sécurité avant d'envoyer votre demande.");
       return;
     }
 
@@ -60,22 +86,12 @@ export default function QuoteRequestPage() {
     }
 
     setFormError("");
-    setWaFallback("");
     setIsSubmitting(true);
 
-    const normalizedClient = { ...client, fullName, phone, city };
     const advertisingAllowed = hasMarketingConsent();
     const tracking = getTracking(advertisingAllowed);
     const eventId = advertisingAllowed ? createEventId() : "";
-
-    // Open a blank tab during the user gesture, before awaiting the API.
-    // This avoids mobile popup blockers when the save operation is slow.
-    const whatsappWindow = window.open("", "_blank");
-    if (whatsappWindow) {
-      whatsappWindow.opener = null;
-      whatsappWindow.document.title = "MARBRE DE CLASSE - WhatsApp";
-      whatsappWindow.document.body.textContent = "Préparation de votre demande WhatsApp...";
-    }
+    const submissionRequestId = crypto.randomUUID();
 
     try {
       const response = await fetch("/api/save-quote", {
@@ -94,8 +110,13 @@ export default function QuoteRequestPage() {
           total_price: total,
           ...tracking,
           meta_lead_event_id: eventId,
-          contact_consent: contactConsent,
+          contact_consent: true,
           marketing_consent: advertisingAllowed,
+          submission_request_id: submissionRequestId,
+          submission_device_id: submissionDeviceId,
+          form_started_at: formStartedAt,
+          turnstile_token: turnstileToken,
+          website: honeypot,
         }),
       });
 
@@ -104,58 +125,18 @@ export default function QuoteRequestPage() {
         throw new Error(result.error || "La demande n'a pas pu être enregistrée.");
       }
 
-      const quoteId = result.quote.id;
-      const message = buildWhatsAppMessage({
-        order,
-        client: normalizedClient,
-        quoteId,
-      });
-      const whatsappLink = `https://wa.me/${WA_NUMBER}?text=${encodeURIComponent(message)}`;
-
       localStorage.setItem(KEY, JSON.stringify({
-        quoteId,
-        client: normalizedClient,
+        quoteId: result.quote.id,
+        client: { ...client, fullName, phone, city },
         order,
         totalPrice: total,
-        whatsappLink,
+        whatsappSent: result.whatsapp_sent === true,
         savedAt: new Date().toISOString(),
       }));
       localStorage.removeItem("vasqueOrder");
-
-      if (advertisingAllowed || hasLimitedMeasurement()) {
-        trackLead({
-          source: order.orderType || "devis",
-          value: total,
-          city,
-          productName: order.productName,
-          fullName,
-          phone,
-          eventId,
-        });
-      }
-
-      if (advertisingAllowed) trackWhatsAppClick({
-        source: order.orderType || "devis",
-        productName: order.productName,
-        value: total,
-        city,
-      });
-
-      if (whatsappWindow && !whatsappWindow.closed) {
-        whatsappWindow.location.replace(whatsappLink);
-      } else {
-        setWaFallback(whatsappLink);
-      }
       navigate("/devis-success");
     } catch (error) {
-      if (whatsappWindow && !whatsappWindow.closed) whatsappWindow.close();
-
-      const fallbackMessage = buildWhatsAppMessage({
-        order, client: normalizedClient, quoteId: "NON ENREGISTRÉ",
-      });
-      const fallbackLink = `https://wa.me/${WA_NUMBER}?text=${encodeURIComponent(fallbackMessage)}`;
-      setWaFallback(fallbackLink);
-      setFormError("Impossible d'enregistrer la demande pour le moment. Vous pouvez nous contacter via WhatsApp, mais votre devis n'est PAS enregistré dans notre système.");
+      setFormError(error.message || "Impossible d'enregistrer votre demande pour le moment.");
       console.error("QUOTE SUBMIT ERROR:", error);
     } finally {
       setIsSubmitting(false);
@@ -168,7 +149,7 @@ export default function QuoteRequestPage() {
         <div className="quote-request-header">
           <span>DEMANDE DE DEVIS</span>
           <h1>Finaliser votre demande</h1>
-          <p>Ajoutez vos informations pour enregistrer votre demande et nous contacter sur WhatsApp.</p>
+          <p>Vérifiez vos informations. Nous vous enverrons un récapitulatif sur WhatsApp pour confirmer que cette demande vient bien de vous.</p>
         </div>
 
         {!order ? (
@@ -193,13 +174,13 @@ export default function QuoteRequestPage() {
 
             <div className="quote-form-grid">
               <label>Nom complet
-                <input type="text" value={client.fullName} onChange={(e) => updateClient("fullName", e.target.value)} placeholder="Nom et prénom" autoComplete="name" />
+                <input type="text" value={client.fullName} onChange={(e) => updateClient("fullName", e.target.value)} placeholder="Nom et prénom" autoComplete="name" required />
               </label>
-              <label>Téléphone
-                <input type="tel" value={client.phone} onChange={(e) => updateClient("phone", e.target.value)} placeholder="06 00 00 00 00" autoComplete="tel" />
+              <label>Téléphone WhatsApp
+                <input type="tel" value={client.phone} onChange={(e) => updateClient("phone", e.target.value)} placeholder="06 00 00 00 00" autoComplete="tel" required />
               </label>
               <label>Ville
-                <input type="text" value={client.city} onChange={(e) => updateClient("city", e.target.value)} placeholder="Rabat, Casablanca..." autoComplete="address-level2" />
+                <input type="text" value={client.city} onChange={(e) => updateClient("city", e.target.value)} placeholder="Rabat, Casablanca..." autoComplete="address-level2" required />
               </label>
               <label>Adresse
                 <input type="text" value={client.address} onChange={(e) => updateClient("address", e.target.value)} placeholder="Adresse de livraison" />
@@ -209,6 +190,18 @@ export default function QuoteRequestPage() {
               </label>
             </div>
 
+            <div aria-hidden="true" style={{ position: "absolute", left: "-10000px", top: "auto", width: 1, height: 1, overflow: "hidden" }}>
+              <label>Ne pas remplir ce champ
+                <input type="text" name="website" value={honeypot} onChange={(e) => setHoneypot(e.target.value)} tabIndex={-1} autoComplete="off" />
+              </label>
+            </div>
+
+            {TURNSTILE_SITE_KEY && (
+              <div className="quote-turnstile">
+                <TurnstileWidget siteKey={TURNSTILE_SITE_KEY} onToken={handleTurnstileToken} />
+              </div>
+            )}
+
             <label style={{ display: "flex", gap: 10, alignItems: "flex-start", marginTop: 20 }}>
               <input
                 type="checkbox"
@@ -217,17 +210,14 @@ export default function QuoteRequestPage() {
                 required
                 style={{ marginTop: 5 }}
               />
-              <span>J’accepte que mes données soient utilisées pour vous contacter.</span>
+              <span>J’accepte de recevoir sur WhatsApp un message récapitulatif et d’être contacté par MARBRE DE CLASSE au sujet de cette demande. Cette autorisation ne vaut pas inscription aux messages publicitaires.</span>
             </label>
             <MeasurementStatus />
 
             {formError && <p className="quote-form-error" role="alert">{formError}</p>}
-            {waFallback && (
-              <p><a href={waFallback} target="_blank" rel="noopener noreferrer">Ouvrir WhatsApp pour contacter MARBRE DE CLASSE</a></p>
-            )}
 
-            <button type="button" className="quote-whatsapp-btn" onClick={handleWhatsAppQuoteClick} disabled={isSubmitting}>
-              {isSubmitting ? "Enregistrement en cours..." : "Enregistrer et ouvrir WhatsApp"}
+            <button type="button" className="quote-whatsapp-btn" onClick={handleSubmitQuote} disabled={isSubmitting || !contactConsent}>
+              {isSubmitting ? "Enregistrement en cours..." : "Envoyer ma demande et la confirmer sur WhatsApp"}
             </button>
           </>
         )}
@@ -235,4 +225,3 @@ export default function QuoteRequestPage() {
     </main>
   );
 }
-
