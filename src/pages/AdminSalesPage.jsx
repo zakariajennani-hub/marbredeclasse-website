@@ -457,14 +457,14 @@ export default function AdminSalesPage(){
       {quickError&&<p className="sales-error" role="alert">{quickError}</p>}
       {quickDone&&<p className="sales-notice" role="status">{quickDone}</p>}
     </section>}
+    <DirectSaleForm request={request} productSuggestions={CRM_PRODUCTS}
+      onSaved={async()=>{await Promise.all([fetchOrders(),fetchMetrics()]);setSalesRevision(v=>v+1);}}/>
     {faridaSharedView&&<SalesFollowUpQueue
       orders={orders} request={request}
       refresh={()=>Promise.all([fetchOrders(),fetchMetrics()])}
       canEdit={q=>isManager||q.assigned_to===role}
       staffName={staff?.staff?.display_name||"FARIDA"}
     />}
-    <DirectSaleForm request={request} productSuggestions={CRM_PRODUCTS}
-      onSaved={async()=>{await Promise.all([fetchOrders(),fetchMetrics()]);setSalesRevision(v=>v+1);}}/>
     <SalesAlerts headers={headers} role={role}/>
     <div className="sales-performance">
       {metrics.map(m=><article key={m.slot}>
