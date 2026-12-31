@@ -93,6 +93,12 @@ export default function AdminSalesPage(){
   const [error,setError]=useState(""),[notice,setNotice]=useState("");
   const [teamSettings,setTeamSettings]=useState({});
   const [archiveBusy,setArchiveBusy]=useState(false),[archiveProgress,setArchiveProgress]=useState(null);
+  const [quickPhone,setQuickPhone]=useState(""),[quickMatches,setQuickMatches]=useState([]);
+  const [quickSelectedId,setQuickSelectedId]=useState(""),[quickStatus,setQuickStatus]=useState("");
+  const [quickDate,setQuickDate]=useState(""),[quickReason,setQuickReason]=useState("");
+  const [quickOther,setQuickOther]=useState(""),[quickSaleAmount,setQuickSaleAmount]=useState("");
+  const [quickLookupLoading,setQuickLookupLoading]=useState(false),[quickSaving,setQuickSaving]=useState(false);
+  const [quickError,setQuickError]=useState(""),[quickDone,setQuickDone]=useState("");
   const isManager=Boolean(admin),logged=Boolean(admin||staff?.token),role=isManager?"manager":staff?.staff?.slot;
   const faridaSharedView=role==="vendeuse_1";
   const canEditChosen=Boolean(chosen&&(isManager||chosen.assigned_to===role));
@@ -104,6 +110,32 @@ export default function AdminSalesPage(){
     if(!response.ok||!data.success)throw Error(data.message||"Erreur serveur");
     return data;
   },[headers]);
+  const quickNormalizedPhone=searchablePhone(quickPhone);
+  const quickPhoneValid=/^0[67]\\d{8}$/.test(quickNormalizedPhone);
+  const quickOrder=quickMatches.find(q=>String(q.id)===quickSelectedId)||null;
+  useEffect(()=>{
+    if(!logged||!quickPhoneValid){
+      setQuickMatches([]);setQuickSelectedId("");setQuickLookupLoading(false);return;
+    }
+    let cancelled=false;
+    setQuickLookupLoading(true);setQuickError("");setQuickDone("");
+    const task=setTimeout(async()=>{
+      try{
+        const response=await request("?"+new URLSearchParams({action:"quick_find",phone:quickNormalizedPhone}));
+        if(cancelled)return;
+        const found=response.orders||[];
+        setQuickMatches(found);
+        setQuickSelectedId(found.length===1?String(found[0].id):"");
+      }catch(error){
+        if(!cancelled){setQuickMatches([]);setQuickSelectedId("");setQuickError(error.message);}
+      }finally{if(!cancelled)setQuickLookupLoading(false);}
+    },350);
+    return()=>{cancelled=true;clearTimeout(task);};
+  },[logged,quickNormalizedPhone,quickPhoneValid,request]);
+  useEffect(()=>{
+    setQuickStatus("");setQuickDate("");setQuickReason("");setQuickOther("");setQuickSaleAmount("");
+    setQuickDone("");
+  },[quickSelectedId]);
   const fetchOrders=useCallback(async()=>{
     if(!logged)return;
     try{
@@ -267,6 +299,37 @@ export default function AdminSalesPage(){
     }catch(e){setError(e.message);}
     finally{setBusy(false);}
   }
+  async function quickSaveStatus(event){
+    event.preventDefault();
+    if(!quickOrder||!quickStatus||quickSaving)return;
+    if(quickOrder.converted_to_sale&&quickStatus!=="vendue"){
+      setQuickError("Vente déjà enregistrée : correction réservée au directeur.");return;
+    }
+    if(quickStatus==="vendue"&&!window.confirm(
+      "Confirmez-vous que le client de la commande #"+quickOrder.id+
+      " a réellement acheté pour "+money(quickSaleAmount)+" ?"
+    ))return;
+    setQuickSaving(true);setQuickError("");setQuickDone("");
+    try{
+      const payload={action:"update",id:quickOrder.id,status:quickStatus,
+        assigned_to:quickOrder.assigned_to,
+        ...(quickStatus==="reportee"?{follow_up_date:quickDate}:{}),
+        ...(["pas_interesse","annulee","commande_faute"].includes(quickStatus)?
+          {rejection_reason:quickReason,rejection_other:quickReason==="autre"?quickOther:""}:{}),
+        ...(quickStatus==="vendue"?{sale_amount:quickSaleAmount,confirm_sale:true}:{})
+      };
+      const saved=await request("",{method:"POST",body:JSON.stringify(payload)});
+      setQuickDone("Commande #"+quickOrder.id+" mise à jour : "+label(STATUS,quickStatus)+".");
+      setQuickMatches(list=>list.map(q=>q.id===quickOrder.id?{
+        ...q,crm_status:quickStatus,converted_to_sale:quickStatus==="vendue"?true:q.converted_to_sale,
+        sale_amount:quickStatus==="vendue"?Number(quickSaleAmount):q.sale_amount
+      }:q));
+      await Promise.all([fetchOrders(),fetchMetrics()]);
+      if(chosen?.id===quickOrder.id)await choose({id:quickOrder.id});
+      if(saved.googleWarning||saved.metaWarning)setQuickDone(p=>p+" "+(saved.googleWarning||saved.metaWarning));
+    }catch(error){setQuickError(error.message);}
+    finally{setQuickSaving(false);}
+  }
   async function saveOrder(e){
     e.preventDefault();if(!chosen||busy)return;
     if(form.status==="vendue"&&!chosen.converted_to_sale&&!window.confirm("Confirmez-vous une VENTE RÉELLE pour la commande N°"+chosen.id+" au montant de "+money(form.sale_amount)+" ?"))return;
@@ -309,6 +372,76 @@ export default function AdminSalesPage(){
     </header>
     {error&&<div role="alert" className="sales-error">{error}</div>}
     {notice&&<div role="status" className="sales-notice">{notice}</div>}
+    <section className="sales-quick-update" aria-label="Mise à jour rapide du statut">
+      <div className="sales-quick-head">
+        <div><small>Suivi des commandes</small><h2>⚡ Mise à jour rapide</h2>
+          <p>Numéro de téléphone → commande → statut. Sans ouvrir la fiche complète.</p>
+        </div>
+      </div>
+      <div className="sales-quick-phone-row">
+        <label htmlFor="sales-quick-phone">Téléphone du client
+          <input id="sales-quick-phone" type="tel" inputMode="tel" autoComplete="tel"
+            placeholder="06 12 34 56 78" value={quickPhone} onChange={e=>{
+              setQuickPhone(e.target.value);setQuickSelectedId("");setQuickDone("");setQuickError("");
+            }}/>
+        </label>
+        {quickLookupLoading&&<small role="status">Recherche du client…</small>}
+      </div>
+      {quickPhone.length>0&&!quickPhoneValid&&
+        <p className="sales-quick-hint">Saisissez un numéro marocain complet : 06…, 07… ou +212…</p>}
+      {quickPhoneValid&&!quickLookupLoading&&quickMatches.length===0&&!quickError&&
+        <p className="sales-quick-hint">Aucune commande associée à ce numéro.</p>}
+      {quickMatches.length>0&&<form onSubmit={quickSaveStatus} className="sales-quick-form">
+        <label>Commande à mettre à jour
+          {quickMatches.length>1&&<small>Ce numéro possède {quickMatches.length} commandes. Choisissez celle concernée.</small>}
+          <select required value={quickSelectedId} onChange={e=>setQuickSelectedId(e.target.value)}>
+            <option value="">Sélectionner la commande</option>
+            {quickMatches.map(q=><option key={q.id} value={String(q.id)}>
+              {"#"+q.id+" · "+(q.product_name||"Produit")+" · "+label(STATUS,q.crm_status)}
+            </option>)}
+          </select>
+        </label>
+        {quickOrder&&<>
+          <div className="sales-quick-order" aria-live="polite">
+            <strong>{quickOrder.name} · Commande #{quickOrder.id}</strong>
+            <span>{quickOrder.product_name}</span>
+            <small>{quickOrder.created_at?new Date(quickOrder.created_at).toLocaleDateString("fr-FR"):""} · {quickOrder.crm_campaign_name||quickOrder.crm_source_detail||quickOrder.crm_source}</small>
+            <span>Statut actuel : <strong>{label(STATUS,quickOrder.crm_status)}</strong></span>
+          </div>
+          <label>Nouveau statut
+            <select required value={quickStatus} onChange={e=>{setQuickStatus(e.target.value);setQuickError("");setQuickDone("");}}>
+              <option value="">Choisir le statut</option>
+              {STATUS.map(([value,name])=><option key={value} value={value}>{name}</option>)}
+            </select>
+          </label>
+          {quickStatus==="vendue"&&<label>Montant réellement vendu (DH)
+            <input type="number" min="0.01" step="0.01" required placeholder="Montant de la vente"
+              value={quickSaleAmount} onChange={e=>setQuickSaleAmount(e.target.value)}/>
+            <small>Vérifier le montant réel avant validation de la vente.</small>
+          </label>}
+          {quickStatus==="reportee"&&<label>Date du rappel
+            <input type="date" required min={today()} value={quickDate} onChange={e=>setQuickDate(e.target.value)}/>
+          </label>}
+          {["pas_interesse","annulee","commande_faute"].includes(quickStatus)&&<>
+            <label>Motif
+              <select required value={quickReason} onChange={e=>setQuickReason(e.target.value)}>
+                <option value="">Choisir le motif</option>
+                {REASONS.map(([value,name])=><option key={value} value={value}>{name}</option>)}
+              </select>
+            </label>
+            {quickReason==="autre"&&<label>Précision
+              <input required value={quickOther} maxLength={250} onChange={e=>setQuickOther(e.target.value)}/>
+            </label>}
+          </>}
+          <button type="submit" disabled={quickSaving||!quickStatus||
+            (quickOrder.converted_to_sale&&quickStatus!=="vendue")}>
+            {quickSaving?"Enregistrement…":"✓ Enregistrer le statut"}
+          </button>
+        </>}
+      </form>}
+      {quickError&&<p className="sales-error" role="alert">{quickError}</p>}
+      {quickDone&&<p className="sales-notice" role="status">{quickDone}</p>}
+    </section>
     <SalesAlerts headers={headers} role={role}/>
     <div className="sales-performance">
       {metrics.map(m=><article key={m.slot}>
