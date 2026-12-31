@@ -19,7 +19,7 @@ const FAST=[
   ["annulee","❌ Annulée"],["interesse","⭐ Intéressé"]
 ];
 const PENDING=new Set(["nouveau","interesse","pas_reponse","a_rappeler","reportee","en_attente"]);
-const STATUS_OPTIONS=[["pending","À traiter / à rappeler"],["all","Toutes les commandes"],...Object.entries(LABELS)];
+const STATUS_OPTIONS=[["pending","À traiter / à rappeler"],["all","Toutes les commandes"],["sales","Ventes réalisées (Vendue + Livrée)"],...Object.entries(LABELS)];
 const CURRENT_CYCLE=salesCycleForToday();
 const makeCycleOptions=()=>{
   const options=[];
@@ -91,7 +91,8 @@ export default function SalesFollowUpQueue({orders,request,refresh,canEdit,staff
     const digits=query.replace(/\D/g,"");
     return enriched.filter(q=>{
       if(view==="pending"&&!needsFollowUp(q))return false;
-      if(view!=="pending"&&view!=="all"&&q.crm_status!==view)return false;
+      if(view==="sales"&&q.converted_to_sale!==true)return false;
+      if(view!=="pending"&&view!=="all"&&view!=="sales"&&q.crm_status!==view)return false;
       if(!dateMatches(q))return false;
       if(!query)return true;
       const target=[q.name,q.product_name,q.crm_campaign_name,q.city,String(q.id),
@@ -113,6 +114,7 @@ export default function SalesFollowUpQueue({orders,request,refresh,canEdit,staff
   const canSave=selectedOrder&&canEdit(selectedOrder)&&!selectedOrder.converted_to_sale;
   const today=day();
   const orderDate=q=>{
+    if(view==="sales")return q.crm_sales_cycle_start|| (q.sale_date?moroccoDateOf(q.sale_date):null);
     if(q.crm_status==="vendue")return q.crm_sales_cycle_start||q.sale_date||q.crm_status_updated_at||q.created_at;
     if(["livree","confirmee","annulee","reportee","pas_interesse","pas_reponse","a_rappeler","commande_faute","en_production","en_attente","interesse"].includes(q.crm_status))return q.crm_status_updated_at||q.created_at;
     return q.created_at;
@@ -184,7 +186,7 @@ export default function SalesFollowUpQueue({orders,request,refresh,canEdit,staff
   };
   return <section ref={rootRef} className="sfq" aria-label="Suivi simplifié des commandes">
     <header className="sfq-header sfq-header-compact">
-      <h2>📋 {view==="pending"?"Commandes à traiter":view==="all"?"Toutes les commandes":LABELS[view]||"Commandes"} <span>({sorted.length})</span></h2>
+      <h2>📋 {view==="pending"?"Commandes à traiter":view==="all"?"Toutes les commandes":view==="sales"?"Ventes réalisées":LABELS[view]||"Commandes"} <span>({sorted.length})</span></h2>
     </header>
     <div className="sfq-period-summary">
       <div><strong>{periodStats.orders}</strong><span>Commandes dans la période</span></div>
