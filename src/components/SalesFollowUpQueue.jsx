@@ -54,13 +54,23 @@ export default function SalesFollowUpQueue({orders,request,refresh,canEdit,staff
 
   const enriched=useMemo(()=>orders.map(q=>localUpdates[q.id]?
     {...q,...localUpdates[q.id]}:q),[orders,localUpdates]);
-  const pendingCount=enriched.filter(q=>PENDING.has(q.crm_status)).length;
+  // Historical sales were confirmed per distinct phone, even when older duplicate
+  // requests used the same phone. Do not ask FARIDA to contact the same historical
+  // customer again; leave the older records intact for audit and full-list viewing.
+  const historicSoldPhones=useMemo(()=>new Set(enriched.filter(q=>
+    q.crm_historical_sale===true&&q.crm_status==="vendue").map(q=>internationalPhone(q.phone)).filter(Boolean)),[enriched]);
+  const needsFollowUp=q=>PENDING.has(q.crm_status)&&!(
+    q.crm_historical_sale!==true&&q.created_at&&
+    String(q.created_at).slice(0,10)<"2026-12-18"&&
+    historicSoldPhones.has(internationalPhone(q.phone))
+  );
+  const pendingCount=enriched.filter(needsFollowUp).length;
   const closedCount=enriched.length-pendingCount;
   const sorted=useMemo(()=>{
     const query=term.trim().toLowerCase();
     const digits=query.replace(/\D/g,"");
     return enriched.filter(q=>{
-      if(view==="pending"&&!PENDING.has(q.crm_status))return false;
+      if(view==="pending"&&!needsFollowUp(q))return false;
       if(!query)return true;
       const target=[q.name,q.product_name,q.crm_campaign_name,q.city,String(q.id),
         q.phone,localPhone(q.phone)].join(" ").toLowerCase();
@@ -81,10 +91,10 @@ export default function SalesFollowUpQueue({orders,request,refresh,canEdit,staff
     setSelected(id);setError("");setFeedback("");
   };
   const openNext=afterId=>{
-    const list=sorted.filter(q=>PENDING.has(q.crm_status)&&q.id!==afterId);
+    const list=sorted.filter(q=>needsFollowUp(q)&&q.id!==afterId);
     if(list.length){
       const pos=sorted.findIndex(q=>q.id===afterId);
-      const after=sorted.slice(pos+1).find(q=>PENDING.has(q.crm_status)&&q.id!==afterId);
+      const after=sorted.slice(pos+1).find(q=>needsFollowUp(q)&&q.id!==afterId);
       const next=after||list[0];
       setSelected(next.id);
       const idx=sorted.findIndex(q=>q.id===next.id);
