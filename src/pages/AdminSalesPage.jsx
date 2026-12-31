@@ -2,6 +2,7 @@ import CampaignReport from "../components/CampaignReport";
 import { useCallback,useEffect,useMemo,useState } from "react";
 import { Link } from "react-router-dom";
 import SalesAlerts from "./SalesAlerts";
+import SalesFollowUpQueue from "../components/SalesFollowUpQueue";
 import { MOROCCO_CITIES, CRM_PRODUCTS } from "../data/moroccoCities";
 import "./AdminSalesPage.css";
 
@@ -372,7 +373,7 @@ export default function AdminSalesPage(){
     </header>
     {error&&<div role="alert" className="sales-error">{error}</div>}
     {notice&&<div role="status" className="sales-notice">{notice}</div>}
-    <section className="sales-quick-update" aria-label="Mise à jour rapide du statut">
+    {!faridaSharedView&&<section className="sales-quick-update" aria-label="Mise à jour rapide du statut">
       <div className="sales-quick-head">
         <div><small>Suivi des commandes</small><h2>⚡ Mise à jour rapide</h2>
           <p>Numéro de téléphone → commande → statut. Sans ouvrir la fiche complète.</p>
@@ -441,7 +442,13 @@ export default function AdminSalesPage(){
       </form>}
       {quickError&&<p className="sales-error" role="alert">{quickError}</p>}
       {quickDone&&<p className="sales-notice" role="status">{quickDone}</p>}
-    </section>
+    </section>}
+    {faridaSharedView&&<SalesFollowUpQueue
+      orders={orders} request={request}
+      refresh={()=>Promise.all([fetchOrders(),fetchMetrics()])}
+      canEdit={q=>isManager||q.assigned_to===role}
+      staffName={staff?.staff?.display_name||"FARIDA"}
+    />}
     <SalesAlerts headers={headers} role={role}/>
     <div className="sales-performance">
       {metrics.map(m=><article key={m.slot}>
