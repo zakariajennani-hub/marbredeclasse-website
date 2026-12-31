@@ -81,7 +81,7 @@ async function saveNoContactSuppression(from, source = "whatsapp_text", sourceQu
 }
 
 async function handleConfirmationPayload(from, payload) {
-  const match = /^MDC_(CONFIRM|NOT_REQUESTED):(\\d+):([A-Za-z0-9_-]{20,})$/.exec(String(payload || ""));
+  const match = /^MDC_(CONFIRM|NOT_REQUESTED):(\d+):([A-Za-z0-9_-]{20,})$/.exec(String(payload || ""));
   if (!match) return { handled: false };
 
   const action = match[1];
