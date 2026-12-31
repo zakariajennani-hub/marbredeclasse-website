@@ -2,6 +2,7 @@ import { getCrmActor,crmDb as db,STAFF_SLOTS,CRM_STATUS,REJECTION_REASONS,LEAD_S
 import { id as offer14Id } from "../lib/offer14.js";
 import { uploadMetaPurchase, uploadGoogleAdsOfflineConversion } from "./update-quote-sale.js";
 import {queueCrmPush} from "../lib/crmPush.js";
+import {classifySaleOrigin} from "../lib/crmSalesOrigin.js";
 import {resolveOfferImage,offerPageUrl} from "../lib/telegramOfferMedia.js";
 import {enrichCrmAdNames} from "../lib/crmAdAttribution.js";
 import {parseShopOrder} from "./telegram-shop-webhook.js";
@@ -53,7 +54,7 @@ function safeQuote(q) {
   const internalPlatform=/^(meta|meta_ads|facebook|facebook_ads|fb|instagram|instagram_ads|ig)$/.test(internal.utm_source||"")?"meta":
     /^(google|google_ads|googleads|gads|adwords|youtube)$/.test(internal.utm_source||"")?"google":null;
   return {id:q.id,name:q.client_name||q.name,phone:q.phone,city:q.city||q.area,product_name:q.product_name,
-    total_price:q.total_price,crm_source:q.crm_source||"site",crm_source_detail:q.crm_source_detail,
+    total_price:q.total_price,crm_source:q.crm_source||"site",crm_source_detail:q.crm_source_detail,crm_sale_origin:q.crm_sale_origin||null,
     crm_status:q.crm_status||"nouveau",status:q.status,assigned_to:q.assigned_to,
     crm_follow_up_date:q.crm_follow_up_date,crm_rejection_reason:q.crm_rejection_reason,crm_rejection_other:q.crm_rejection_other,
     crm_note:q.crm_note,created_at:q.created_at,crm_assigned_at:q.crm_assigned_at,
@@ -115,6 +116,27 @@ export default async function handler(req,res) {
       const {id,from,to,action,date_basis:dateBasis}=req.query||{};
       if((from && !validDay(from))||(to && !validDay(to))||(from&&to&&from>to))return bad(res,"Période invalide");
       if(action==="metrics")return res.status(200).json({success:true,metrics:await metrics(actor,from,to)});
+      if(action==="sales_channels") {
+        const firstDay=timezoneDay().slice(0,7)+"-01";
+        const fromDay=from||firstDay,toDay=to||timezoneDay();
+        let sales=db.from("quote_requests").select(
+          "id,crm_sale_origin,crm_source,crm_ad_source,crm_ad_campaign,crm_ad_id,crm_ad_support,utm_source,utm_medium,gclid,gbraid,wbraid,fbclid,fbc,converted_to_sale,sale_amount,sale_date,assigned_to"
+        ).eq("converted_to_sale",true)
+          .gte("sale_date",fromDay+"T00:00:00").lte("sale_date",toDay+"T23:59:59.999").limit(10000);
+        if(actor.role!=="manager")sales=sales.eq("assigned_to",actor.role);
+        const {data,error}=await sales;
+        if(error)throw error;
+        const summary={ad:{count:0,amount:0},organic:{count:0,amount:0},direct:{count:0,amount:0}};
+        for(const q of data||[]){
+          const kind=classifySaleOrigin(q);
+          summary[kind].count++;
+          summary[kind].amount+=Number(q.sale_amount||0);
+        }
+        for(const val of Object.values(summary))val.amount=Math.round(val.amount*100)/100;
+        return res.status(200).json({success:true,channels:summary,
+          from:fromDay,to:toDay,totalSales:Object.values(summary).reduce((a,c)=>a+c.count,0),
+          totalAmount:Math.round(Object.values(summary).reduce((a,c)=>a+c.amount,0)*100)/100});
+      }
       if(action==="quick_find") {
         const input=String(req.query?.phone||"");
         if(!validPhone(input))return bad(res,"Numéro marocain invalide");
@@ -274,6 +296,70 @@ export default async function handler(req,res) {
       if(order.crm_product_image_path)await db.storage.from("crm-product-images").remove([order.crm_product_image_path]);
       return res.status(200).json({success:true});
     }
+    if(action==="direct_sale") {
+      const input=req.body||{};
+      const {name,phone,city,product_name,source,source_detail,note,amount,
+        request_key:requestKey,confirm_separate_sale:confirmSeparateSale}=input;
+      const directSources=["showroom","recommandation","telephone","autre"];
+      if(!directSources.includes(source))return bad(res,"Source de vente directe invalide");
+      if(!cleanText(name,150)||!validPhone(phone)||!cleanText(product_name,200))
+        return bad(res,"Nom, téléphone et produit sont obligatoires");
+      if(!moneyOk(amount))return bad(res,"Montant réel de la vente requis");
+      const key=String(requestKey||"");
+      if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(key))
+        return bad(res,"Identifiant de transaction invalide");
+      const normalized=normalizePhone(phone);
+      const {data:existingKey,error:keyErr}=await db.from("quote_requests").select("id").eq("crm_direct_sale_key",key).maybeSingle();
+      if(keyErr)throw keyErr;
+      if(existingKey)return res.status(200).json({success:true,id:existingKey.id,alreadyRecorded:true});
+      const {data:previous,error:previousError}=await db.from("quote_requests")
+        .select("id,product_name,crm_status,converted_to_sale,created_at,sale_amount")
+        .eq("phone",normalized).order("created_at",{ascending:false}).limit(20);
+      if(previousError)throw previousError;
+      if(previous?.length&&!confirmSeparateSale)
+        return res.status(409).json({success:false,message:
+          "Ce numéro possède déjà des commandes : choisissez une commande existante ou confirmez une nouvelle vente distincte.",
+          existingOrders:previous.map(q=>({id:q.id,product_name:q.product_name,crm_status:q.crm_status,converted_to_sale:q.converted_to_sale}))});
+      const similar=(previous||[]).find(q=>q.converted_to_sale===true&&
+        q.product_name?.trim().toLowerCase()===String(product_name).trim().toLowerCase()&&
+        Number(q.sale_amount)===Number(amount)&&
+        new Date(q.created_at).getTime()>Date.now()-5*60*1000);
+      if(similar)return bad(res,"Vente similaire déjà enregistrée récemment (commande #"+similar.id+"). Vérifiez avant de créer un doublon.",409);
+      const now=new Date().toISOString();
+      const owner=actor.role==="manager"?"vendeuse_1":actor.role;
+      const extra=[cleanText(note,1000),source==="recommandation"&&cleanText(source_detail,200)?"Recommandé par : "+cleanText(source_detail,200):""]
+        .filter(Boolean).join("\n");
+      const payload={name:cleanText(name,150),client_name:cleanText(name,150),phone:normalized,
+        city:cleanText(city,100)||null,product_name:cleanText(product_name,200),
+        total_price:Number(amount),sale_amount:Number(amount),sale_date:now,
+        converted_to_sale:true,status:"sold",crm_status:"vendue",crm_status_updated_at:now,
+        crm_source:source,crm_source_detail:cleanText(source_detail,200)||null,
+        crm_sale_origin:"direct",crm_direct_sale_key:key,
+        crm_note:extra||null,description:extra||null,
+        crm_created_by:"direct_sale:"+String(actor.role),marketing_consent:false,
+        assigned_to:owner,crm_assigned_at:now,crm_assigned_by:actor.label||actor.role};
+      const {data:created,error:createError}=await db.from("quote_requests")
+        .insert(payload).select("id").single();
+      if(createError){
+        if(createError.code==="23505"){
+          const {data:race}=await db.from("quote_requests").select("id").eq("crm_direct_sale_key",key).maybeSingle();
+          if(race)return res.status(200).json({success:true,id:race.id,alreadyRecorded:true});
+        }
+        throw createError;
+      }
+      const {error:historyError}=await db.from("quote_crm_history").insert({
+        quote_id:created.id,old_status:null,new_status:"vendue",
+        old_assigned_to:null,new_assigned_to:owner,
+        note:"Vente directe enregistrée par "+(actor.label||actor.role),
+        changed_by:actor.label||actor.role
+      });
+      if(historyError)console.error("DIRECT SALE HISTORY",historyError.code);
+      try{await queueCrmPush("manager","direct:sale:"+created.id,
+        "💰 Vente directe enregistrée",
+        "Commande #"+created.id+" · "+cleanText(name,70)+" · "+Number(amount)+" DH",
+        "/admin/sales");}catch(pushError){console.error("DIRECT SALE PUSH",pushError);}
+      return res.status(200).json({success:true,id:created.id});
+    }
     if(action==="create") {
       const {name,phone,city,product_name,total_price,source,source_detail,note,image_data:imageData}=req.body||{};
       if(!cleanText(name,150)||!validPhone(phone)||!cleanText(product_name,200))return bad(res,"Nom, téléphone marocain et produit sont obligatoires");
@@ -349,6 +435,7 @@ export default async function handler(req,res) {
       };
       if(status==="vendue") {
         patch.status="sold";patch.converted_to_sale=true;patch.sale_amount=Number(amount);patch.sale_date=old.sale_date||now;
+        patch.crm_sale_origin=classifySaleOrigin(old);
       } else if(old.converted_to_sale) {
         // Never silently erase a recorded sale. Manager correction requires a separate audited workflow.
         if(status!=="vendue")return bad(res,"Vente déjà enregistrée. Corrigez-la uniquement avec le directeur.",409);
