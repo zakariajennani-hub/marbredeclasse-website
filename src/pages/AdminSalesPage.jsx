@@ -117,7 +117,7 @@ export default function AdminSalesPage(){
   const [quickError,setQuickError]=useState(""),[quickDone,setQuickDone]=useState("");
   const isManager=Boolean(admin),logged=Boolean(admin||staff?.token),role=isManager?"manager":staff?.staff?.slot;
   const faridaSharedView=role==="vendeuse_1";
-  const canEditChosen=Boolean(chosen&&(isManager||chosen.assigned_to===role));
+  const canEditChosen=Boolean(chosen&&!chosen.crm_do_not_contact&&(isManager||chosen.assigned_to===role));
   const headers=useMemo(()=>isManager?{"x-admin-token":admin}:{Authorization:"Bearer "+staff?.token},[admin,isManager,staff]);
   const request=useCallback(async(path="",options={})=>{
     const response=await fetch("/api/admin-sales"+path,{...options,headers:{...headers,...(options.body?{"Content-Type":"application/json"}:{})}});
@@ -660,10 +660,10 @@ export default function AdminSalesPage(){
                 <button type="button" disabled={busy} onClick={uploadSelectedPhoto}>Enregistrer la photo</button></>}
             </div>
           </div>
-          {!canEditChosen&&<p className="sales-info">Commande non attribuée à votre compte : contactez le directeur.</p>}
+          {!canEditChosen&&<p className="sales-info">Commande non attribuée à votre compte ou numéro en liste de non-contact : aucun appel ne doit être effectué.</p>}
           <fieldset className="sales-edit-fieldset" disabled={!canEditChosen}>
           <div className="sales-form-grid">
-            <label>Statut<select value={form.status} onChange={e=>setForm(p=>({...p,status:e.target.value}))}>{STATUS.map(([v,n])=><option key={v} value={v}>{n}</option>)}</select></label>
+            <label>Statut<select value={form.status} onChange={e=>setForm(p=>({...p,status:e.target.value}))}>{STATUS.filter(([v])=>isManager||!["demande_non_verifiee","demande_contestee"].includes(v)).map(([v,n])=><option key={v} value={v}>{n}</option>)}</select></label>
             <label>Responsable<select value={isManager?form.assigned_to:role} disabled={!isManager} onChange={e=>setForm(p=>({...p,assigned_to:e.target.value}))}>
               {OWNERS.filter(([v])=>isManager||v===role).map(([v,n])=><option key={v} value={v}>{n}</option>)}
             </select></label>
