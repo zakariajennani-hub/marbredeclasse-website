@@ -103,8 +103,10 @@ async function metrics(actor,from,to) {
     const totals={};
     for(const period of periods) {
       const matchDate=d=>d && moroccoDateOf(d)>=period.from && moroccoDateOf(d)<=period.to;
+      const isCyclePeriod=period.from.slice(-3)==="-17"&&
+        new Date(Date.UTC(Number(period.from.slice(0,4)),Number(period.from.slice(5,7)),16)).toISOString().slice(0,10)===period.to;
       const fromQuotes=(quotes||[]).filter(q=>q.assigned_to===slot&&q.converted_to_sale===true&&q.sale_amount!==null&&
-        (period.name==="monthly"?saleCycleStart(q)===activeCycle.start:matchDate(q.sale_date))
+        ((period.name==="monthly"||isCyclePeriod)?saleCycleStart(q)===period.from:matchDate(q.sale_date))
       ).reduce((a,q)=>a+Number(q.sale_amount||0),0);
       const fromChat=(waSales||[]).filter(q=>q.assigned_to===slot&&q.crm_status==="vendue"&&!q.related_quote_id&&matchDate(q.crm_sold_at)).reduce((a,q)=>a+Number(q.sale_amount||0),0);
       totals[period.name]=Math.round((fromQuotes+fromChat)*100)/100;
@@ -193,15 +195,23 @@ export default async function handler(req,res) {
       if(action==="sales_channels") {
         const fromDay=from||"2000-01-01",toDay=to||timezoneDay();
         let sales=db.from("quote_requests").select(
-          "id,crm_sale_origin,crm_source,crm_ad_source,crm_ad_campaign,crm_ad_id,crm_ad_support,utm_source,utm_medium,gclid,gbraid,wbraid,fbclid,fbc,converted_to_sale,sale_amount,sale_date,assigned_to"
-        ).eq("converted_to_sale",true).not("sale_amount","is",null)
-          .gte("sale_date",fromDay+"T00:00:00").lte("sale_date",toDay+"T23:59:59.999").limit(10000);
+          "id,crm_ad_source,crm_ad_campaign,crm_ad_id,crm_ad_support,utm_source,utm_medium,gclid,gbraid,wbraid,fbclid,fbc,converted_to_sale,sale_amount,sale_date,crm_sales_cycle_start,crm_historical_sale,crm_source,assigned_to"
+        ).eq("converted_to_sale",true).not("sale_amount","is",null).limit(10000);
         if(actor.role!=="manager")sales=sales.eq("assigned_to",actor.role);
         const {data,error}=await sales;
         if(error)throw error;
+        const isCycleRange=Boolean(from&&to)&&from.slice(-3)==="-17"&&
+          new Date(Date.UTC(Number(from.slice(0,4)),Number(from.slice(5,7)),16)).toISOString().slice(0,10)===to;
+        const selectedSales=(data||[]).filter(q=>{
+          if(!from&&!to)return true;
+          if(isCycleRange)return saleCycleStart(q)===from;
+          if(!q.sale_date)return false;
+          const saleDay=moroccoDateOf(q.sale_date);
+          return saleDay>=fromDay&&saleDay<=toDay;
+        });
         const summary={ad:{count:0,amount:0},organic:{count:0,amount:0},direct:{count:0,amount:0}};
         const directSources={showroom:{count:0,amount:0},recommandation:{count:0,amount:0},telephone:{count:0,amount:0},autre:{count:0,amount:0}};
-        for(const q of data||[]){
+        for(const q of selectedSales){
           const kind=classifySaleOrigin(q);
           summary[kind].count++;
           summary[kind].amount+=Number(q.sale_amount||0);
