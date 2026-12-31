@@ -237,3 +237,6 @@
     grid-template-columns: 1fr;
   }
 }
+
+.quote-turnstile{margin-top:18px;display:flex;justify-content:flex-start;min-height:65px;}
+.quote-turnstile-widget{max-width:100%;}
