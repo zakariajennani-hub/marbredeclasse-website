@@ -88,7 +88,7 @@ export default function SalesFollowUpQueue({orders,request,refresh,canEdit,staff
   const closedCount=enriched.length-pendingCount;
   const today=day();
   const standardCycle=(from==="2026-11-17"&&to==="2026-12-17")||
-    (/^\\d{4}-\\d{2}-18$/.test(from)&&salesCycleForDay(from).end===to);
+    (from.slice(-3)==="-18"&&salesCycleForDay(from).end===to);
   const salePeriodDate=q=>{
     if(standardCycle)return q.crm_sales_cycle_start||saleCycleStart(q)||null;
     return q.sale_date?moroccoDateOf(q.sale_date):null;
