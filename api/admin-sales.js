@@ -169,7 +169,7 @@ export default async function handler(req,res) {
           daily:trend,historical:{period_start:"2026-11-17",period_end:"2026-12-17",
             recorded_sales:historical.length,amounts_pending:historical.filter(q=>q.sale_amount===null).length,
             manager_attested_goal_met:Boolean(oldRecord?.manager_attested_goal_met),
-            verified_revenue_amount:oldRecord?.verified_revenue_amount}};
+            verified_revenue_amount:oldRecord?.verified_revenue_amount}});
       }
       if(action==="sales_channels") {
         const fromDay=from||"2000-01-01",toDay=to||timezoneDay();
