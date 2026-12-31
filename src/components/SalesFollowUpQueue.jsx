@@ -1,6 +1,6 @@
 import {useEffect,useMemo,useRef,useState} from "react";
 import "./SalesFollowUpQueue.css";
-import {salesCycleForToday} from "../../lib/crmSalesCycles.js";
+import {salesCycleForToday,moroccoDateOf} from "../../lib/crmSalesCycles.js";
 
 const LABELS={
   nouveau:"Nouveau",interesse:"Intéressé",pas_interesse:"Pas intéressé",
@@ -101,6 +101,14 @@ export default function SalesFollowUpQueue({orders,request,refresh,canEdit,staff
     }).sort((a,b)=>priority(a)-priority(b)||
       new Date(b.created_at||0)-new Date(a.created_at||0));
   },[enriched,term,view,from,to]);
+  const periodStats=useMemo(()=>{
+    const inRange=value=>{if(!value)return false;const date=String(value).slice(0,10);return (!from||date>=from)&&(!to||date<=to);};
+    const periodOrders=enriched.filter(dateMatches);
+    const sales=enriched.filter(q=>q.converted_to_sale===true&&q.sale_amount!==null&&
+      inRange(q.crm_sales_cycle_start|| (q.sale_date?moroccoDateOf(q.sale_date):null)));
+    const delivered=enriched.filter(q=>q.crm_status==="livree"&&inRange(q.crm_status_updated_at));
+    return {orders:periodOrders.length,sales:sales.length,revenue:sales.reduce((sum,q)=>sum+Number(q.sale_amount||0),0),delivered:delivered.length};
+  },[enriched,from,to]);
   const selectedOrder=enriched.find(q=>q.id===selected)||null;
   const canSave=selectedOrder&&canEdit(selectedOrder)&&!selectedOrder.converted_to_sale;
   const today=day();
@@ -178,6 +186,12 @@ export default function SalesFollowUpQueue({orders,request,refresh,canEdit,staff
     <header className="sfq-header sfq-header-compact">
       <h2>📋 {view==="pending"?"Commandes à traiter":view==="all"?"Toutes les commandes":LABELS[view]||"Commandes"} <span>({sorted.length})</span></h2>
     </header>
+    <div className="sfq-period-summary">
+      <div><strong>{periodStats.orders}</strong><span>Commandes dans la période</span></div>
+      <div><strong>{periodStats.sales}</strong><span>Ventes réelles</span></div>
+      <div><strong>{cash(periodStats.revenue)}</strong><span>Chiffre d’affaires</span></div>
+      <div><strong>{periodStats.delivered}</strong><span>Commandes livrées</span></div>
+    </div>
     <div className="sfq-toolbar">
       <label>Statut
         <select value={view} onChange={e=>{setView(e.target.value);setSelected(null);}}>
