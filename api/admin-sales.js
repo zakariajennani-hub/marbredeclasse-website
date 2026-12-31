@@ -97,7 +97,7 @@ async function metrics(actor,from,to) {
     const monthStart=activeCycle.start;
     const start=settings?.work_start_date||monthStart;
     const goal=Number(settings?.monthly_target ?? 100000);
-    const selectedFrom=from||start;
+    const selectedFrom=from||monthStart;
     const selectedTo=to||businessToday;
     const periods=[{name:"monthly",from:monthStart,to:activeCycle.end},{name:"since_start",from:start,to:selectedTo},{name:"filtered",from:selectedFrom,to:selectedTo}];
     const totals={};
