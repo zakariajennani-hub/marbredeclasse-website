@@ -8,6 +8,7 @@ import {resolveOfferImage,offerPageUrl} from "../lib/telegramOfferMedia.js";
 import {enrichCrmAdNames} from "../lib/crmAdAttribution.js";
 import {parseShopOrder} from "./telegram-shop-webhook.js";
 import crypto from "node:crypto";
+import { hashIdentifier } from "../lib/antiAbuse.js";
 import { cleanCampaignLabels } from "../lib/internalAttribution.js";
 const GROUP="marbredeclasseshop Group";
 const MAX_MESSAGES=35;
@@ -58,6 +59,10 @@ function safeQuote(q) {
     total_price:q.total_price,crm_source:q.crm_source||"site",crm_source_detail:q.crm_source_detail,crm_sale_origin:q.crm_sale_origin||null,
     crm_sales_cycle_start:q.crm_sales_cycle_start||null,crm_historical_sale:q.crm_historical_sale===true,
     crm_status:q.crm_status||"nouveau",status:q.status,assigned_to:q.assigned_to,
+    contact_consent:q.contact_consent===true,crm_do_not_contact:q.crm_do_not_contact===true,
+    whatsapp_confirmation_sent_at:q.whatsapp_confirmation_sent_at||null,
+    whatsapp_confirmed_at:q.whatsapp_confirmed_at||null,
+    whatsapp_confirmation_error:q.whatsapp_confirmation_error||null,
     crm_follow_up_date:q.crm_follow_up_date,crm_rejection_reason:q.crm_rejection_reason,crm_rejection_other:q.crm_rejection_other,
     crm_note:q.crm_note,created_at:q.created_at,crm_assigned_at:q.crm_assigned_at,
     sale_amount:q.sale_amount,sale_date:q.sale_date,converted_to_sale:q.converted_to_sale,
@@ -502,7 +507,16 @@ export default async function handler(req,res) {
       if(!old||!managerOrOwner(actor,old.assigned_to))return bad(res,"Accès refusé",403);
       const {status,assigned_to:assignee,follow_up_date:date,rejection_reason:reason,rejection_other:other,note,sale_amount:amount}=req.body;
       if(!CRM_STATUS.includes(status))return bad(res,"Statut invalide");
-      const owner=actor.role==="manager"?(assignee||null):actor.role;
+      if(old.crm_do_not_contact===true && status!=="demande_contestee")
+        return bad(res,"Ce numéro est sur la liste de non-contact. Ne le réactivez pas depuis cette fiche.",409);
+      if(old.crm_status==="demande_non_verifiee" && !["demande_non_verifiee","demande_contestee"].includes(status) && !old.whatsapp_confirmed_at)
+        return bad(res,"Attendez la confirmation du client sur WhatsApp avant toute attribution ou appel.",409);
+      if(status==="demande_contestee" && actor.role!=="manager")
+        return bad(res,"Seul le directeur peut enregistrer une demande contestée.",403);
+      if(status==="demande_non_verifiee" && actor.role!=="manager")
+        return bad(res,"Une demande non vérifiée ne peut pas être attribuée à une vendeuse.",403);
+      const owner=["demande_non_verifiee","demande_contestee"].includes(status)
+        ? null : actor.role==="manager"?(assignee||null):actor.role;
       if(!permittedOwner(owner))return bad(res,"Responsable inconnu");
       if(status==="reportee"&&(!validDay(date)||date<timezoneDay()))return bad(res,"Date de rappel invalide");
       const rejecting=["pas_interesse","annulee","commande_faute"].includes(status);
@@ -512,17 +526,42 @@ export default async function handler(req,res) {
       if(status==="vendue"&&!moneyOk(amount))return bad(res,"Montant réel de vente requis");
       if(status==="vendue"&&!old.converted_to_sale&&!req.body.confirm_sale)return bad(res,"Confirmation explicite de la vente requise",409);
       const now=new Date().toISOString();
-      const legacyStatus={interesse:"negotiation",pas_interesse:"closed",pas_reponse:"contacted",a_rappeler:"contacted",reportee:"contacted",confirmee:"confirmed",annulee:"cancelled",commande_faute:"cancelled",en_attente:"reviewing",en_production:"production",livree:"delivered",nouveau:"new"}[status];
+      const legacyStatus={demande_non_verifiee:"new",demande_contestee:"cancelled",interesse:"negotiation",pas_interesse:"closed",pas_reponse:"contacted",a_rappeler:"contacted",reportee:"contacted",confirmee:"confirmed",annulee:"cancelled",commande_faute:"cancelled",en_attente:"reviewing",en_production:"production",livree:"delivered",nouveau:"new"}[status];
       const patch={
         ...(legacyStatus?{status:legacyStatus}:{}),
         assigned_to:owner,crm_assigned_at:owner&&owner!==old.assigned_to?now:owner?old.crm_assigned_at:null,
         crm_assigned_by:owner!==old.assigned_to?actor.label:old.crm_assigned_by,
         crm_status:status,crm_status_updated_at:now,
+        ...(status==="demande_contestee"?{crm_do_not_contact:true}:{}),
         crm_follow_up_date:status==="reportee"?date:null,
         crm_rejection_reason:rejecting?reason:null,crm_rejection_other:rejecting&&reason==="autre"?cleanText(other,250):null,
         // Quick status updates must preserve existing historical notes unchanged.
-        crm_note:note===undefined?old.crm_note:(cleanText(note,1500)||null),
+        crm_note:status==="demande_contestee"
+          ? [note===undefined?old.crm_note:cleanText(note,900),"Le destinataire indique ne pas être à l'origine de cette demande. NE PAS RECONTACTER."]
+              .filter(Boolean).join("\n").slice(0,1500)
+          : note===undefined?old.crm_note:(cleanText(note,1500)||null),
       };
+      if(status==="demande_contestee") {
+        const normalized=normalizePhone(old.phone);
+        if(normalized) {
+          const phoneHash=hashIdentifier(normalized,"phone");
+          const {error:suppressionError}=await db.from("crm_contact_suppressions").upsert({
+            phone_hash:phoneHash,reason:"customer_disputed_request",source:"crm_manual",
+            source_quote_id:old.id,note:"Demande contestée dans le CRM. Ne pas recontacter.",
+            active:true,updated_at:now,
+          },{onConflict:"phone_hash"});
+          if(suppressionError)throw suppressionError;
+          const openStatuses=["demande_non_verifiee","nouveau","interesse","a_rappeler","pas_reponse","reportee","confirmee"];
+          const contestPatch={crm_status:"demande_contestee",status:"cancelled",crm_status_updated_at:now,crm_do_not_contact:true,
+            assigned_to:null,crm_assigned_at:null,crm_assigned_by:null,whatsapp_confirmation_token_hash:null,whatsapp_confirmation_expires_at:null};
+          await db.from("quote_requests").update({crm_do_not_contact:true}).eq("submission_phone_hash",phoneHash);
+          await db.from("quote_requests").update(contestPatch).eq("submission_phone_hash",phoneHash).in("crm_status",openStatuses);
+          const variants=[normalized,"+"+normalized,"0"+normalized.slice(3),"+212"+normalized.slice(3)];
+          const phoneFilter=variants.map(value=>"phone.eq."+value).join(",");
+          await db.from("quote_requests").update({crm_do_not_contact:true}).or(phoneFilter);
+          await db.from("quote_requests").update(contestPatch).or(phoneFilter).in("crm_status",openStatuses);
+        }
+      }
       if(status==="vendue") {
         patch.status="sold";patch.converted_to_sale=true;patch.sale_amount=Number(amount);patch.sale_date=old.sale_date||now;
         patch.crm_sale_origin=classifySaleOrigin(old);
