@@ -2,7 +2,7 @@ import {useEffect,useMemo,useState} from "react";
 import "./FaridaSalesProgress.css";
 const money=value=>Number(value||0).toLocaleString("fr-FR",{maximumFractionDigits:0})+" DH";
 const prettyDate=value=>value?new Intl.DateTimeFormat("fr-FR",{day:"numeric",month:"short",year:"numeric",timeZone:"UTC"}).format(new Date(value+"T12:00:00Z")):"—";
-export default function FaridaSalesProgress({request}){
+export default function FaridaSalesProgress({request,onOpenSales}){
   const [data,setData]=useState(null),[loading,setLoading]=useState(true),[error,setError]=useState("");
   useEffect(()=>{
     let active=true;
@@ -51,8 +51,11 @@ export default function FaridaSalesProgress({request}){
           {data.revenue>=data.target&&<span className="fsp-achieved">🎉 Objectif atteint !</span>}
         </div>
       </div>
-      <div className="fsp-trend">
-        <div><strong>Évolution cumulée des ventes</strong><small>Cycle en cours uniquement</small></div>
+      <div className="fsp-trend fsp-trend-clickable" role="button" tabIndex={0}
+        aria-label="Afficher la liste des ventes de cette période"
+        onClick={()=>onOpenSales?.(data.cycle.start,data.cycle.end)}
+        onKeyDown={e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();onOpenSales?.(data.cycle.start,data.cycle.end);}}}>
+        <div><strong>Évolution cumulée des ventes</strong><small>Cycle en cours uniquement · Cliquez pour voir les ventes</small></div>
         <svg viewBox="0 0 600 140" role="img" aria-label="Courbe des ventes cumulées du cycle en cours">
           <line x1="20" y1="125" x2="580" y2="125" stroke="#d8d1c6" strokeWidth="1.3"/>
           <line x1="20" y1="22" x2="580" y2="22" stroke="#decfb9" strokeWidth="1" strokeDasharray="5 5"/>
