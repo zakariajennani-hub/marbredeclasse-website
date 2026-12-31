@@ -38,7 +38,7 @@ The existing `WHATSAPP_PHONE_NUMBER_ID` and `WHATSAPP_ACCESS_TOKEN` are reused. 
 Create a Turnstile widget for the website hostnames that submit orders. Add:
 - `VITE_TURNSTILE_SITE_KEY` to Vercel (public/build-time)
 - `TURNSTILE_SECRET_KEY` to Vercel (secret/runtime)
-- `TURNSTILE_REQUIRED=true` only after every order form, including the separate `marbredeclasse.shop` Offer 14 form, sends a Turnstile token.
+- `TURNSTILE_REQUIRED=true` only after every order form on `marbredeclasse.com` that calls this API sends a Turnstile token.
 
 Turnstile tokens must be verified server-side with Cloudflare Siteverify. Tokens expire after five minutes and are single-use.
 
