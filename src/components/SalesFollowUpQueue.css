@@ -80,3 +80,7 @@
 .sfq-header-compact h2{font-size:19px;margin:0}
 .sfq-header-compact h2 span{color:#8c785c;font-weight:500;font-size:15px}
 @media(max-width:650px){.sfq-header-compact h2{font-size:17px}}
+
+.sfq-reset-period{align-self:end;min-height:42px;padding:9px 12px;border:1px solid #d8c7a9;border-radius:9px;background:#f6efe3;color:#71542d;font:inherit;font-size:12px;font-weight:750;cursor:pointer;white-space:nowrap}
+.sfq-toolbar input[type=date]{min-width:145px}
+@media(max-width:650px){.sfq-toolbar label{min-width:calc(50% - 8px)}.sfq-reset-period{width:100%}}
