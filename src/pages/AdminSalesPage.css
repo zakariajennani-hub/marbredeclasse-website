@@ -66,3 +66,11 @@
 .sales-sale-category-ad{background:#eaf0ff;border-color:#d0ddff;color:#25549b}
 .sales-sale-category-organic{background:#eaf4ea;border-color:#d3e6d3;color:#356f44}
 .sales-sale-category-direct{background:#fff3df;border-color:#ead4af;color:#906526}
+
+/* Staff-only streamlined experience: no manager controls or legacy form. */
+.sales-page-farida{padding-top:105px}
+.sales-page-farida .ds-form-wrap{margin-bottom:12px}
+.sales-page-farida .sfq{margin-bottom:10px}
+.sales-farida-footer{max-width:1450px;margin:14px auto 0;display:flex;gap:12px;justify-content:flex-end}
+.sales-farida-footer button{border:1px solid #d8cdbc;border-radius:9px;background:#faf8f3;padding:9px 13px;color:#6c6254;font-size:12px;cursor:pointer}
+@media(max-width:650px){.sales-page-farida{padding:87px 9px 22px}.sales-farida-footer{justify-content:center}}
