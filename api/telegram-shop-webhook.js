@@ -3,7 +3,7 @@ import { queueCrmPush } from "../lib/crmPush.js";
 import crypto from "node:crypto";
 import { telegramWebhookSecret, SHOP_BOT_USERNAME } from "../lib/telegramCrmConfig.js";
 import { resolveOfferImage, offerPageUrl } from "../lib/telegramOfferMedia.js";
-import { hashIdentifier } from "../lib/antiAbuse.js";
+import { hashIdentifier, verifyTurnstile } from "../lib/antiAbuse.js";
 import { buildConfirmationSummary, createConfirmationToken, hashConfirmationToken, sendWhatsAppConfirmation } from "../lib/whatsappConfirmation.js";
 
 const MAX_BODY = 12000;
@@ -36,6 +36,8 @@ export function parseShopOrder(input) {
   const city = rawRegion.replace(/^R[ée]gion de\s+/i, "").trim();
   const contactConsent = isYes(field(text, ["Consentement WhatsApp", "Accord WhatsApp", "Autorisation WhatsApp"]));
   const marketingConsent = isYes(field(text, ["Consentement marketing", "Mesure publicitaire", "Marketing consent"]));
+  const deviceId = clean(field(text, ["Device ID", "Identifiant appareil"]), 100);
+  const turnstileToken = clean(field(text, ["Turnstile token", "Jeton Turnstile"]), 2048);
   return {
     name,
     phone: number,
@@ -53,6 +55,8 @@ export function parseShopOrder(input) {
     support: clean(field(text, ["Support"]), 30),
     contactConsent,
     marketingConsent,
+    deviceId,
+    turnstileToken,
   };
 }
 
@@ -104,6 +108,13 @@ export default async function handler(req, res) {
     if (!claim || !parsed) return respond(res);
 
     const phoneHash = hashIdentifier(parsed.phone, "phone");
+    const deviceHash = parsed.deviceId ? hashIdentifier(parsed.deviceId, "device") : null;
+    const turnstile = await verifyTurnstile(parsed.turnstileToken, null);
+    if ((turnstile.required && (!turnstile.enabled || !turnstile.verified)) ||
+        (turnstile.enabled && parsed.turnstileToken && !turnstile.verified)) {
+      await db.from("telegram_crm_imports").update({ status: "ignored", reason: "Turnstile verification missing or invalid" }).eq("id", claim.id);
+      return respond(res);
+    }
     const { data: suppression, error: suppressionError } = await db.from("crm_contact_suppressions")
       .select("phone_hash").eq("phone_hash", phoneHash).eq("active", true).maybeSingle();
     if (suppressionError) throw suppressionError;
@@ -132,10 +143,22 @@ export default async function handler(req, res) {
       await db.from("telegram_crm_imports").update({ status: "ignored", reason: "phone rate limit reached" }).eq("id", claim.id);
       return respond(res);
     }
+    if (deviceHash) {
+      const { count: deviceCount, error: deviceError } = await db.from("quote_requests")
+        .select("id", { count: "exact", head: true })
+        .eq("submission_device_hash", deviceHash)
+        .gte("created_at", new Date(Date.now() - 15 * 60 * 1000).toISOString());
+      if (deviceError) throw deviceError;
+      if (Number(deviceCount || 0) >= 5) {
+        await db.from("telegram_crm_imports").update({ status: "ignored", reason: "device rate limit reached" }).eq("id", claim.id);
+        return respond(res);
+      }
+    }
 
     const metadata = [
       "Import automatique depuis Telegram (marbredeclasse.shop)",
       "Consentement WhatsApp : " + (parsed.contactConsent ? "Oui" : "Non"),
+      parsed.deviceId ? "Identifiant appareil : fourni" : "Identifiant appareil : absent",
       parsed.offer ? "Offre : " + parsed.offer : null,
       parsed.reference ? "Référence : " + parsed.reference : null,
       parsed.page ? "Page : " + parsed.page : null,
@@ -187,6 +210,8 @@ export default async function handler(req, res) {
       contact_consent: parsed.contactConsent,
       submission_request_id: crypto.randomUUID(),
       submission_phone_hash: phoneHash,
+      submission_device_hash: deviceHash,
+      turnstile_verified_at: turnstile.verified ? now : null,
       whatsapp_confirmation_token_hash: tokenHash,
       whatsapp_confirmation_expires_at: expiresAt,
       whatsapp_confirmation_error: parsed.contactConsent ? null : "Consentement WhatsApp absent du formulaire source. Ne pas contacter.",
