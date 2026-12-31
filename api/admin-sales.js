@@ -139,7 +139,7 @@ export default async function handler(req,res) {
           .eq("slot","vendeuse_1").single();
         if(staffError)throw staffError;
         const {data:quotes,error:salesError}=await db.from("quote_requests")
-          .select("id,crm_sales_cycle_start,crm_historical_sale,sale_date,sale_amount,converted_to_sale,assigned_to")
+          .select("id,crm_sales_cycle_start,crm_historical_sale,sale_date,sale_amount,converted_to_sale,assigned_to,created_at")
           .eq("assigned_to","vendeuse_1").eq("converted_to_sale",true).limit(10000);
         if(salesError)throw salesError;
         const current=(quotes||[]).filter(q=>{
