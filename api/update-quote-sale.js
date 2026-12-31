@@ -1,5 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 import crypto from "crypto";
+import { buildGoogleOfflineConversion, syncGoogleOfflineSale } from "../lib/googleOfflineConversion.js";
 
 const supabase = createClient(
   process.env.SUPABASE_URL,
@@ -9,17 +10,6 @@ const supabase = createClient(
 const GOOGLE_ADS_API_VERSION = "v24";
 const META_API_VERSION = "v23.0";
 const DEFAULT_CURRENCY = "MAD";
-
-const formatGoogleAdsDateTime = (date = new Date()) => {
-  const d = new Date(date);
-  const pad = (n) => String(n).padStart(2, "0");
-
-  return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(
-    d.getUTCDate()
-  )} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}:${pad(
-    d.getUTCSeconds()
-  )}+00:00`;
-};
 
 const sha256 = (value) => {
   if (!value) return undefined;
@@ -82,6 +72,9 @@ export const uploadGoogleAdsOfflineConversion = async ({ quote, saleAmount }) =>
   const developerToken = process.env.GOOGLE_ADS_DEVELOPER_TOKEN;
   const conversionAction = process.env.GOOGLE_ADS_CONVERSION_ACTION;
 
+  const conversion = buildGoogleOfflineConversion(quote, saleAmount, conversionAction);
+  if (!conversion) return {skipped:true,reason:"Vente non éligible"};
+
   if (
     !customerId ||
     !developerToken ||
@@ -91,29 +84,6 @@ export const uploadGoogleAdsOfflineConversion = async ({ quote, saleAmount }) =>
     !process.env.GOOGLE_ADS_REFRESH_TOKEN
   ) {
     throw new Error("Missing Google Ads environment variables");
-  }
-
-  const clickId = quote.gclid || quote.gbraid || quote.wbraid;
-
-  if (!clickId) {
-    return {
-      skipped: true,
-      reason: "No gclid/gbraid/wbraid found for this quote",
-    };
-  }
-
-  const conversion = {
-    conversionAction,
-    conversionDateTime: formatGoogleAdsDateTime(quote.sale_date || new Date()),
-    conversionValue: Number(saleAmount),
-    currencyCode: DEFAULT_CURRENCY,
-    orderId: `quote-${quote.id}`,
-  };
-
-  if (quote.gclid) conversion.gclid = quote.gclid;
-  if (quote.gbraid && !quote.gclid) conversion.gbraid = quote.gbraid;
-  if (quote.wbraid && !quote.gclid && !quote.gbraid) {
-    conversion.wbraid = quote.wbraid;
   }
 
   const accessToken = await getGoogleAdsAccessToken();
@@ -156,6 +126,7 @@ export const uploadGoogleAdsOfflineConversion = async ({ quote, saleAmount }) =>
 };
 
 export const uploadMetaPurchase = async ({ quote, saleAmount, actionSource = "website" }) => {
+  if (quote?.marketing_consent !== true) throw new Error("No marketing consent");
   const pixelId = process.env.META_PIXEL_ID;
   const accessToken = process.env.META_ACCESS_TOKEN;
 
@@ -171,7 +142,13 @@ export const uploadMetaPurchase = async ({ quote, saleAmount, actionSource = "we
   const clientIp = quote.client_ip || undefined;
   const userAgent = quote.client_user_agent || quote.browser || undefined;
 
+  const person = String(quote.client_name || quote.name || "").trim().split(/\s+/).filter(Boolean);
+  const normalizeMatch = value => String(value || "").normalize("NFKD").replace(/\p{M}/gu,"").toLowerCase().replace(/[^\p{L}\p{N}]/gu,"");
   const userData = {
+    fn: normalizeMatch(person[0]) ? [sha256(normalizeMatch(person[0]))] : undefined,
+    ln: normalizeMatch(person.slice(1).join(" ")) ? [sha256(normalizeMatch(person.slice(1).join(" ")))] : undefined,
+    ct: normalizeMatch(quote.city || quote.area) ? [sha256(normalizeMatch(quote.city || quote.area))] : undefined,
+    country: [sha256("ma")],
     external_id: sha256(`quote-${quote.id}`),
     ph: phone ? [sha256(phone)] : undefined,
     client_ip_address: clientIp,
@@ -268,7 +245,7 @@ export default async function handler(req, res) {
 
     const finalAmount = Number(sale_amount);
 
-    if (status === "sold" && (!finalAmount || finalAmount <= 0)) {
+    if (status === "sold" && (!Number.isFinite(finalAmount) || finalAmount <= 0)) {
       return res.status(400).json({
         success: false,
         message: "sale_amount is required when status is sold",
@@ -333,25 +310,14 @@ export default async function handler(req, res) {
     let metaResult = null;
     let metaWarning = null;
 
-    const extraUpdatePayload = {};
-
-    if (status === "sold" && conversionAllowed && !existingQuote.google_offline_conversion_sent_at) {
-      try {
-        googleAdsResult = await uploadGoogleAdsOfflineConversion({
-          quote: data,
-          saleAmount: finalAmount,
-        });
-
-        if (!googleAdsResult?.skipped) {
-          extraUpdatePayload.google_offline_conversion_sent_at =
-            new Date().toISOString();
-        } else {
-          googleAdsWarning = googleAdsResult.reason;
-        }
-      } catch (googleError) {
-        console.error("GOOGLE ADS OFFLINE CONVERSION ERROR:", googleError);
-        googleAdsWarning = googleError.message;
-      }
+    let googleStatus = "non_applicable";
+    if (status === "sold") {
+      const synced = await syncGoogleOfflineSale({
+        db:supabase,quote:data,saleAmount:finalAmount,upload:uploadGoogleAdsOfflineConversion
+      });
+      googleStatus = synced.status;
+      googleAdsResult = synced.result;
+      googleAdsWarning = synced.warning || null;
     }
 
     if (status === "sold" && conversionAllowed && !existingQuote.meta_purchase_sent_at) {
@@ -399,26 +365,16 @@ export default async function handler(req, res) {
     }
 
     let finalQuote = data;
-
-    if (Object.keys(extraUpdatePayload).length > 0) {
-      const { data: updatedQuote, error: sentError } = await supabase
-        .from("quote_requests")
-        .update(extraUpdatePayload)
-        .eq("id", quote_id)
-        .select()
-        .single();
-
-      if (!sentError && updatedQuote) {
-        finalQuote = updatedQuote;
-      } else if (sentError) {
-        console.error("TRACKING SENT FLAGS UPDATE ERROR:", sentError);
-      }
+    if (googleStatus === "envoye" || metaResult?.response?.events_received > 0) {
+      const {data:refreshed} = await supabase.from("quote_requests").select("*").eq("id",quote_id).single();
+      if (refreshed) finalQuote=refreshed;
     }
 
     return res.status(200).json({
       success: true,
       quote: finalQuote,
       googleAds: googleAdsResult,
+      googleStatus,
       googleAdsWarning,
       meta: metaResult,
       metaWarning,

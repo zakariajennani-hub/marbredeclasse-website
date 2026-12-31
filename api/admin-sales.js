@@ -1,5 +1,5 @@
 import { getCrmActor,crmDb as db,STAFF_SLOTS,CRM_STATUS,REJECTION_REASONS,LEAD_SOURCES,normalizePhone,validPhone,validDay,managerOrOwner,cleanText } from "./_crmSecurity.js";
-import { id as offer14Id } from "../lib/offer14.js";
+import { syncGoogleOfflineSale, googleOfflineSaleEligibility } from "../lib/googleOfflineConversion.js";
 import { uploadMetaPurchase, uploadGoogleAdsOfflineConversion } from "./update-quote-sale.js";
 import {queueCrmPush} from "../lib/crmPush.js";
 import {classifySaleOrigin} from "../lib/crmSalesOrigin.js";
@@ -71,6 +71,8 @@ function safeQuote(q) {
     crm_campaign_utm_label:q.crm_campaign_utm_label||internal.utm_campaign||null,
     marketing_consent:q.marketing_consent===true,
     meta_lead_confirmed:Boolean(q.meta_lead_sent_at),
+    google_offline_confirmed:Boolean(q.google_offline_conversion_sent_at),
+    google_offline_eligible:googleOfflineSaleEligibility(q,q.sale_amount)==="eligible",
     internal_campaign:Boolean(internal.utm_source),
     utm_source:q.utm_source||internal.utm_source||null,utm_medium:q.utm_medium||internal.utm_medium||null,
     utm_campaign:q.utm_campaign||internal.utm_campaign||null,
@@ -456,26 +458,18 @@ export default async function handler(req,res) {
       await db.from("quote_crm_history").insert({quote_id:old.id,old_status:old.crm_status,new_status:status,old_assigned_to:old.assigned_to,
         new_assigned_to:owner,follow_up_date:patch.crm_follow_up_date,rejection_reason:patch.crm_rejection_reason,
         note:patch.crm_note,changed_by:actor.label||actor.role});
-      let googleWarning = "";
-      if (status==="vendue" && saved.product_id===offer14Id && saved.crm_source==="site" &&
-          !saved.crm_created_by && saved.marketing_consent===true &&
-          !saved.google_offline_conversion_sent_at && (saved.gclid || saved.gbraid || saved.wbraid)) {
-        try {
-          const result = await uploadGoogleAdsOfflineConversion({quote:saved,saleAmount:Number(amount)});
-          if (!result?.results?.length) throw new Error("No conversion receipt");
-          const {error} = await db.from("quote_requests")
-            .update({google_offline_conversion_sent_at:new Date().toISOString()}).eq("id",saved.id);
-          if (error) throw error;
-        } catch {
-          googleWarning = "Vente enregistrée. Vérifier la synchronisation Google Ads.";
-        }
+      let googleStatus="non_applicable",googleWarning="";
+      if(status==="vendue") {
+        const synced=await syncGoogleOfflineSale({db,quote:saved,saleAmount:Number(amount),upload:uploadGoogleAdsOfflineConversion});
+        googleStatus=synced.status;googleWarning=synced.warning||"";
+        if(googleStatus==="envoye")saved.google_offline_conversion_sent_at=new Date().toISOString();
       }
       let meta={meta:"non_applicable"};
       if(status==="vendue") {
         try{meta=await trackedPurchase(saved,Number(amount));}
         catch(error){console.error("TRACKING PURCHASE",error);meta={meta:"erreur",metaWarning:"Vente enregistrée, suivi Meta non disponible."};}
       }
-      return res.status(200).json({success:true,quote:safeQuote(saved),googleWarning,...meta});
+      return res.status(200).json({success:true,quote:safeQuote(saved),googleStatus,googleWarning,...meta});
     }
     return bad(res,"Action inconnue");
   }catch(error){console.error("ADMIN SALES ERROR",error);return bad(res,"Erreur du serveur",500);}
