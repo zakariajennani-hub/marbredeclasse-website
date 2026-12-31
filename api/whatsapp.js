@@ -94,7 +94,7 @@ async function handleConfirmationPayload(from, payload) {
     { method: "GET" }
   );
   const quote = rows?.[0];
-  if (!quote || !sender || normalizeWhatsAppPhone(quote.phone) !== sender ||
+  if (!quote || quote.crm_source !== "site" || !sender || normalizeWhatsAppPhone(quote.phone) !== sender ||
       quote.crm_status !== "demande_non_verifiee" ||
       quote.whatsapp_confirmation_token_hash !== tokenHash ||
       !quote.whatsapp_confirmation_expires_at ||
