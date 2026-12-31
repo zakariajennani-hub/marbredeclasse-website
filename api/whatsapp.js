@@ -58,18 +58,8 @@ async function saveNoContactSuppression(from, source = "whatsapp_text", sourceQu
     { method: "PATCH", prefer: "return=minimal", body: JSON.stringify(contestPatch) }
   );
 
-  // Include older CRM records created before hashed phone fingerprints were added.
-  const localPhone = "0" + phone.slice(3);
-  const phoneVariants = [phone, "+" + phone, localPhone, "+212" + phone.slice(3)];
-  const orFilter = "or=(" + phoneVariants.map(value => "phone.eq." + encodeURIComponent(value)).join(",") + ")";
-  await supabaseRequest(
-    "quote_requests?" + orFilter + "&crm_source=eq.site",
-    { method: "PATCH", prefer: "return=minimal", body: JSON.stringify(contactOnlyPatch) }
-  );
-  await supabaseRequest(
-    "quote_requests?" + orFilter + "&crm_source=eq.site&crm_status=" + encodeURIComponent(openStatuses),
-    { method: "PATCH", prefer: "return=minimal", body: JSON.stringify(contestPatch) }
-  );
+  // Only .com requests created by the verified flow carry this fingerprint.
+  // Legacy shop and historical records without the fingerprint remain untouched.
   if (sourceQuoteId) {
     await supabaseRequest(
       "quote_requests?id=eq." + encodeURIComponent(sourceQuoteId) + "&crm_source=eq.site" +
