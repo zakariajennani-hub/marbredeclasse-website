@@ -389,7 +389,7 @@ export default function AdminSalesPage(){
     {notice&&<div role="status" className="sales-notice">{notice}</div>}
     <DirectSaleForm request={request} productSuggestions={CRM_PRODUCTS}
       onSaved={async()=>{await Promise.all([fetchOrders(),fetchMetrics()]);setSalesRevision(v=>v+1);}}/>
-    <FaridaSalesProgress request={request} onOpenSales={(start,end)=>setFaridaQueueFilter({status:"vendue",from:start,to:end,key:Date.now()})}/>
+    <FaridaSalesProgress request={request} onOpenSales={(start,end)=>setFaridaQueueFilter({status:"sales",from:start,to:end,key:Date.now()})}/>
     <SalesFollowUpQueue
       orders={orders} request={request}
       refresh={()=>Promise.all([fetchOrders(),fetchMetrics()])}
