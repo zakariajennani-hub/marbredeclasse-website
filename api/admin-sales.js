@@ -103,7 +103,9 @@ async function metrics(actor,from,to) {
     const totals={};
     for(const period of periods) {
       const matchDate=d=>d && moroccoDateOf(d)>=period.from && moroccoDateOf(d)<=period.to;
-      const fromQuotes=(quotes||[]).filter(q=>q.assigned_to===slot&&q.converted_to_sale===true&&matchDate(q.sale_date)).reduce((a,q)=>a+Number(q.sale_amount||0),0);
+      const fromQuotes=(quotes||[]).filter(q=>q.assigned_to===slot&&q.converted_to_sale===true&&q.sale_amount!==null&&
+        (period.name==="monthly"&&slot==="vendeuse_1"?saleCycleStart(q)===activeCycle.start:matchDate(q.sale_date))
+      ).reduce((a,q)=>a+Number(q.sale_amount||0),0);
       const fromChat=(waSales||[]).filter(q=>q.assigned_to===slot&&q.crm_status==="vendue"&&!q.related_quote_id&&matchDate(q.crm_sold_at)).reduce((a,q)=>a+Number(q.sale_amount||0),0);
       totals[period.name]=Math.round((fromQuotes+fromChat)*100)/100;
     }
