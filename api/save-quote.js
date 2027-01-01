@@ -234,6 +234,15 @@ export default async function handler(req, res) {
   }
 
   try {
+    // This preview currently shares the production Supabase project.
+    // Never allow public preview submissions to create real CRM rows without an explicit controlled-test override.
+    if (process.env.VERCEL_ENV !== "production" &&
+        process.env.VERIFICATION_PREVIEW_ALLOW_DB_WRITES !== "true") {
+      return res.status(403).json({
+        success: false,
+        error: "Aperçu de sécurité : enregistrement des demandes désactivé. Aucun client ne sera contacté.",
+      });
+    }
     const input = req.body || {};
     // Honeypot: silently accept obvious automated submissions without creating a CRM record.
     if (clean(input.website, 120)) {
