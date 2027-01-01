@@ -91,16 +91,17 @@ export async function sendMetaLead({ quote, eventId, consent }) {
 }
 
 
-function isSeparateShopRequest(req) {
-  for (const header of ["origin", "referer"]) {
-    const value = req.headers?.[header];
-    if (!value) continue;
-    try {
-      const hostname = new URL(value).hostname.toLowerCase();
-      if (hostname === "marbredeclasse.shop" || hostname.endsWith(".marbredeclasse.shop")) return true;
-    } catch {}
+function isExplicitComRequest(req) {
+  // A missing Origin/Referer is NOT evidence that the request came from .com.
+  // Preserve the old shared Offer 14 endpoint for unspecified or .shop origins.
+  const origin = req.headers?.origin || req.headers?.referer;
+  if (!origin) return false;
+  try {
+    const hostname = new URL(origin).hostname.toLowerCase();
+    return hostname === "marbredeclasse.com" || hostname === "www.marbredeclasse.com";
+  } catch {
+    return false;
   }
-  return false;
 }
 
 async function saveLegacyOffer14(req, res, body) {
@@ -246,7 +247,7 @@ export default async function handler(req, res) {
 
     const body = isOffer ? buildRequest(input) : input;
     if (!body) return res.status(400).json({ success: false, error: "Offre invalide." });
-    if (isOffer && isSeparateShopRequest(req)) return await saveLegacyOffer14(req, res, body);
+    if (isOffer && !isExplicitComRequest(req)) return await saveLegacyOffer14(req, res, body);
 
     const clientName = clean(body.client_name, 180);
     const phone = clean(body.phone, 40);
