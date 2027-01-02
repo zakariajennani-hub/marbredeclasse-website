@@ -36,11 +36,17 @@ export default function TurnstileField({onToken,resetRef,language="fr"}){
       script.defer=true;
       document.head.appendChild(script);
     }
+    const scriptError=()=>{if(active)setWarning(true);};
     script.addEventListener("load",render);
-    script.addEventListener("error",()=>{if(active)setWarning(true);});
+    script.addEventListener("error",scriptError);
     // A previous form may already have loaded the shared Turnstile script.
     if(window.turnstile)render();
-    const check=window.setInterval(()=>{if(window.turnstile){window.clearInterval(check);render();}},200);
+    let attempts=0;
+    const check=window.setInterval(()=>{
+      if(!active)return window.clearInterval(check);
+      if(window.turnstile){window.clearInterval(check);render();}
+      else if(++attempts>=75){window.clearInterval(check);setWarning(true);}
+    },200);
     if(resetRef)resetRef.current=()=>{
       callback.current?.("");
       if(widget.current!==null&&window.turnstile){
@@ -50,6 +56,7 @@ export default function TurnstileField({onToken,resetRef,language="fr"}){
     return()=>{
       active=false;window.clearInterval(check);
       script.removeEventListener("load",render);
+      script.removeEventListener("error",scriptError);
       if(resetRef)resetRef.current=null;
       if(widget.current!==null&&window.turnstile){
         try{window.turnstile.remove(widget.current);}catch{}
