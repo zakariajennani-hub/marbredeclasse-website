@@ -2,6 +2,7 @@ import {useEffect, useRef, useState} from "react";
 import {normalizeMA, photos, price, regions} from "../../lib/offer14.js";
 import {begin, consentGiven, startMeasurement, trackingFields, savedLead} from "../utils/offer14Tracking.js";
 import MeasurementPreferences from "../components/MeasurementPreferences";
+import TurnstileField from "../components/TurnstileField";
 import { initAnalytics, hasLimitedMeasurement, trackPageView } from "../utils/analytics";
 import { initClarity } from "../utils/clarity";
 import { internalAttribution } from "../utils/internalAttribution.js";
@@ -21,6 +22,8 @@ export default function Offer14() {
   const [sending,busy]=useState(false);
   const [error,warn]=useState("");
   const [receipt,confirm]=useState(null);
+  const [turnstileToken,setTurnstileToken]=useState("");
+  const turnstileReset=useRef(null);
   const initialized=useRef(false);
   const [review,selectReview]=useState(null);
   const dialog=useRef(null), start=useRef(0), locked=useRef(false), request=useRef({});
@@ -69,7 +72,7 @@ export default function Offer14() {
       const marketing=consentGiven();
       const response=await fetch("/api/save-quote",{
         method:"POST",headers:{"Content-Type":"application/json"},
-        body:JSON.stringify({...fields,phone,offer:"14",requestId,internal_campaign:internalAttribution(),...(marketing?trackingFields():{})}),
+        body:JSON.stringify({...fields,phone,offer:"14",requestId,turnstileToken,internal_campaign:internalAttribution(),...(marketing?trackingFields():{})}),
         signal:AbortSignal.timeout(25000)
       });
       const result=await response.json();
@@ -80,6 +83,7 @@ export default function Offer14() {
       }
     } catch {
       locked.current=false;
+      turnstileReset.current?.();
       warn(ar?"تعذّر تأكيد الاستلام. أعد المحاولة بنفس البيانات.":"Réception non confirmée. Réessayez avec les mêmes informations.");
     } finally {busy(false);}
   }
@@ -134,6 +138,7 @@ export default function Offer14() {
                 <span>{ar?"التوصيل":"Livraison"} <bdi>{amount(fee)}</bdi></span>
                 <strong>{ar?"المجموع":"Total"} <bdi>{amount(price+fee)}</bdi></strong></div>}
               {error&&<p role="alert">{error}</p>}
+              {!preview&&<TurnstileField onToken={setTurnstileToken} resetRef={turnstileReset} language={ar?"ar":"fr"}/>}
               <button className="o-submit" type="submit">{sending?t.sending:preview?(ar?"تجربة الطلب":"Simuler la commande"):t.submit}</button>
               <small>{t.consent} <a href="/politique-confidentialite" target="_blank" rel="noreferrer">{t.privacyTitle}</a></small>
             </fieldset>
