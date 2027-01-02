@@ -1,7 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { hasMarketingConsent, hasLimitedMeasurement, trackLead, trackWhatsAppClick } from "../utils/analytics";
 import { MeasurementStatus } from "../components/MeasurementPreferences";
+import TurnstileField from "../components/TurnstileField";
 import { createEventId, getTracking } from "../utils/quoteTracking";
 import { readQuoteOrder } from "../utils/normalizeQuoteOrder";
 import buildWhatsAppMessage from "../utils/buildWhatsAppMessage";
@@ -20,6 +21,8 @@ export default function QuoteRequestPage() {
   const [formError, setFormError] = useState("");
   const [waFallback, setWaFallback] = useState("");
   const [contactConsent, setContactConsent] = useState(false);
+  const [turnstileToken,setTurnstileToken]=useState("");
+  const turnstileReset=useRef(null);
 
   useEffect(() => {
     const saved = readQuoteOrder();
@@ -96,6 +99,7 @@ export default function QuoteRequestPage() {
           meta_lead_event_id: eventId,
           contact_consent: contactConsent,
           marketing_consent: advertisingAllowed,
+          turnstileToken,
         }),
       });
 
@@ -149,6 +153,7 @@ export default function QuoteRequestPage() {
       navigate("/devis-success");
     } catch (error) {
       if (whatsappWindow && !whatsappWindow.closed) whatsappWindow.close();
+      turnstileReset.current?.();
 
       const fallbackMessage = buildWhatsAppMessage({
         order, client: normalizedClient, quoteId: "NON ENREGISTRÉ",
@@ -220,6 +225,7 @@ export default function QuoteRequestPage() {
               <span>J’accepte que mes données soient utilisées pour vous contacter.</span>
             </label>
             <MeasurementStatus />
+            <TurnstileField onToken={setTurnstileToken} resetRef={turnstileReset} language="fr"/>
 
             {formError && <p className="quote-form-error" role="alert">{formError}</p>}
             {waFallback && (
