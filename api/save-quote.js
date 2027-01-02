@@ -4,6 +4,7 @@ import crypto from "node:crypto";
 import { cleanCampaignLabels } from "../lib/internalAttribution.js";
 import { buildSurMesureOrder } from "../lib/surMesure.js";
 import {queueCrmPush} from "../lib/crmPush.js";
+import {verifyTurnstileRequest} from "../lib/turnstileVerification.js";
 
 const supabase = createClient(
   process.env.SUPABASE_URL,
@@ -190,6 +191,24 @@ export default async function handler(req, res) {
         .eq("order_data->>requestId",order.requestId).limit(1).maybeSingle();
       if (lookupError) throw lookupError;
       if (previous) return res.status(200).json({success:true,quote:previous,replayed:true});
+    }
+
+    // Never create a quote or emit marketing events before checking the challenge.
+    // Observation mode is non-blocking until TURNSTILE_REQUIRED=true is enabled
+    // after testing. In required mode invalid/expired/missing tokens are rejected.
+    const security=await verifyTurnstileRequest({
+      token:input.turnstileToken,
+      requestId:isOffer?input.requestId:undefined
+    });
+    if(!security.ok){
+      return res.status(security.status||403).json({
+        success:false,
+        code:"turnstile_verification_failed",
+        error:"Vérification de sécurité non validée. Veuillez réessayer."
+      });
+    }
+    if(security.reason==="verification-failed"||security.reason==="verification-unavailable"){
+      console.warn("TURNSTILE_OBSERVATION",security.reason);
     }
 
     const { data: quote, error } = await supabase
