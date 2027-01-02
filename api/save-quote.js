@@ -5,6 +5,7 @@ import { cleanCampaignLabels } from "../lib/internalAttribution.js";
 import { buildSurMesureOrder } from "../lib/surMesure.js";
 import {queueCrmPush} from "../lib/crmPush.js";
 import {verifyTurnstileRequest} from "../lib/turnstileVerification.js";
+import {sendQuoteConfirmation} from "../lib/whatsappConfirmation.js";
 
 const supabase = createClient(
   process.env.SUPABASE_URL,
@@ -249,6 +250,28 @@ export default async function handler(req, res) {
     if (error) {
       console.error("SUPABASE SAVE QUOTE ERROR:", error.code, error.message);
       return res.status(500).json({ success: false, error: "Erreur lors de l'enregistrement du devis." });
+    }
+
+    // WhatsApp transactional confirmation is deliberately disabled until Meta
+    // approves the template and a test-only verification succeeds.
+    // Registration in CRM must remain functional if WhatsApp is unavailable.
+    try{
+      const notification=await sendQuoteConfirmation({
+        quote,phone,clientName,productName
+      });
+      if(notification.sent){
+        const {error:logError}=await supabase.from("quote_requests").update({
+          whatsapp_confirmation_sent_at:new Date().toISOString(),
+          whatsapp_confirmation_message_id:notification.messageId,
+          whatsapp_confirmation_error:null
+        }).eq("id",quote.id);
+        if(logError)console.error("WHATSAPP_CONFIRMATION_AUDIT_FAILED",logError.code);
+      }
+    }catch(error){
+      console.error("WHATSAPP_CONFIRMATION_SEND_FAILED",error.code||"unknown");
+      await supabase.from("quote_requests").update({
+        whatsapp_confirmation_error:"WhatsApp template failed: "+String(error.code||"unknown").slice(0,40)
+      }).eq("id",quote.id);
     }
 
     // Notify only the director; new website requests stay invisible to unassigned salespeople.
